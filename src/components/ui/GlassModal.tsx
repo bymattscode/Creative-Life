@@ -1,0 +1,106 @@
+"use client";
+
+import React, { useEffect, useId, useRef } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { X } from "lucide-react";
+
+interface GlassModalProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  maxWidthClass?: string;
+  children: React.ReactNode;
+}
+
+export function GlassModal({
+  open,
+  onClose,
+  title,
+  description,
+  maxWidthClass = "max-w-xl",
+  children,
+}: GlassModalProps) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    dialogRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onClose]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-[var(--backdrop-overlay)] backdrop-blur-md"
+          />
+
+          <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
+            initial={{ opacity: 0, y: 24, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28 }}
+            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] shadow-2xl outline-none`}
+          >
+            <div className="flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-[var(--border-glass)]">
+              <div className="min-w-0">
+                <h2
+                  id={titleId}
+                  className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)]"
+                >
+                  {title}
+                </h2>
+                {description && (
+                  <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                    {description}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar janela"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto px-5 sm:px-6 py-5">{children}</div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}

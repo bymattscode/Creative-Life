@@ -1,0 +1,1214 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  addDays,
+  computeStreaks,
+  toDateKey,
+  type StreakStats,
+} from "@/lib/date-utils";
+import {
+  createEmptyState,
+  createInitialStateFromOnboarding,
+  storageRepository,
+  type AppState,
+  type BookItem,
+  type BookQuote,
+  type ContentItem,
+  type ContentStage,
+  type Goal2027,
+  type HabitDefinition,
+  type ModuleId,
+  type NoteItem,
+  type OnboardingPayload,
+  type RoutineBlock,
+  type SocialPlatform,
+  type TaskCategoryItem,
+  type TaskChecklistItem,
+  type TaskItem,
+  type TaskRecurrence,
+  type TaskTagColor,
+} from "@/lib/storage";
+
+function createId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export interface CreativeLifeContextValue {
+  state: AppState;
+  isHydrated: boolean;
+  todayKey: string;
+  currentDate: Date | null;
+  activeModule: ModuleId;
+  setActiveModule: (module: ModuleId) => void;
+  isSettingsOpen: boolean;
+  setIsSettingsOpen: (open: boolean) => void;
+  streakStats: StreakStats;
+  activeWaterHabit: HabitDefinition | null;
+
+  // Onboarding & Profile
+  completeOnboarding: (payload: OnboardingPayload) => void;
+  updateProfile: (patch: {
+    name?: string;
+    waterGoalMl?: number;
+    yearlyBooksGoal?: number;
+    enabledModules?: ModuleId[];
+  }) => void;
+  toggleModule: (moduleId: ModuleId) => void;
+
+  // Tasks & Categories
+  addTask: (input: {
+    title: string;
+    dateKey: string;
+    time?: string;
+    category?: string;
+    description?: string;
+    startDate?: string;
+    checklist?: TaskChecklistItem[];
+    recurrence?: TaskRecurrence;
+  }) => void;
+  updateTask: (
+    taskId: string,
+    patch: Partial<Omit<TaskItem, "id" | "createdAt">>
+  ) => void;
+  toggleTask: (taskId: string, dateKey?: string) => void;
+  deleteTask: (taskId: string) => void;
+  rolloverPendingTasksToTomorrow: (fromDateKey?: string) => number;
+  addTaskCategory: (input: { name: string; color: TaskTagColor }) => TaskCategoryItem;
+  updateTaskCategory: (
+    id: string,
+    patch: Partial<Omit<TaskCategoryItem, "id">>
+  ) => void;
+  deleteTaskCategory: (id: string) => void;
+
+  // Routine blocks
+  addRoutineBlock: (block: Omit<RoutineBlock, "id" | "completedDates">) => void;
+  updateRoutineBlock: (
+    id: string,
+    patch: Partial<Omit<RoutineBlock, "id">>
+  ) => void;
+  deleteRoutineBlock: (id: string) => void;
+  toggleRoutineBlockForDate: (id: string, dateKey: string) => void;
+
+  // Habits & Water
+  addHabit: (habit: Omit<HabitDefinition, "id">) => void;
+  updateHabit: (
+    id: string,
+    patch: Partial<Omit<HabitDefinition, "id">>
+  ) => void;
+  toggleHabitHidden: (id: string) => void;
+  deleteHabit: (id: string) => void;
+  toggleBooleanHabit: (habitId: string, dateKey: string) => void;
+  setHabitValue: (habitId: string, dateKey: string, value: number) => void;
+  addHabitValue: (habitId: string, dateKey: string, delta: number) => void;
+  getWaterTodayMl: (dateKey?: string) => number;
+  addWaterMl: (deltaMl: number, dateKey?: string) => void;
+
+  // Goals 2027
+  addGoal: (goal: Omit<Goal2027, "id" | "createdAt">) => void;
+  updateGoal: (
+    id: string,
+    patch: Partial<Omit<Goal2027, "id" | "createdAt">>
+  ) => void;
+  deleteGoal: (id: string) => void;
+  toggleGoalMilestone: (goalId: string, milestoneId: string) => void;
+
+  // Books & Quotes
+  addBook: (book: Omit<BookItem, "id">) => void;
+  updateBook: (id: string, patch: Partial<Omit<BookItem, "id">>) => void;
+  deleteBook: (id: string) => void;
+  addQuote: (quote: Omit<BookQuote, "id" | "createdAt">) => void;
+  deleteQuote: (id: string) => void;
+
+  // Notes
+  addNote: (
+    initial?: Partial<Omit<NoteItem, "id" | "createdAt" | "updatedAt">>
+  ) => NoteItem;
+  updateNote: (
+    id: string,
+    patch: Partial<Omit<NoteItem, "id" | "createdAt">>
+  ) => void;
+  togglePinNote: (id: string) => void;
+  deleteNote: (id: string) => void;
+
+  // Content (Social Media Studio)
+  addContentItem: (
+    item: Omit<ContentItem, "id" | "createdAt" | "platform"> & {
+      platform?: SocialPlatform;
+    }
+  ) => void;
+  updateContentItem: (
+    id: string,
+    patch: Partial<Omit<ContentItem, "id" | "createdAt">>
+  ) => void;
+  moveContentStage: (id: string, stage: ContentStage) => void;
+  reorderContentItem: (
+    draggedId: string,
+    targetStage: ContentStage,
+    beforeItemId?: string | null
+  ) => void;
+  deleteContentItem: (id: string) => void;
+
+  // Account data actions
+  loadDemoData: () => Promise<void>;
+  resetAccount: () => Promise<void>;
+}
+
+const CreativeLifeContext = createContext<CreativeLifeContextValue | null>(null);
+
+// Deterministic UTC placeholder state used strictly before client mount
+const SSR_FALLBACK_STATE: AppState = createEmptyState(
+  new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
+);
+
+export function CreativeLifeProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [state, setState] = useState<AppState>(SSR_FALLBACK_STATE);
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [currentDate, setCurrentDate] = useState<Date | null>(null);
+  const [todayKey, setTodayKey] = useState<string>("2026-01-01");
+  const [activeModuleState, setActiveModuleState] =
+    useState<ModuleId>("overview");
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  const shouldPersistRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    storageRepository.loadState().then((loaded) => {
+      if (cancelled) return;
+      const now = new Date();
+      setCurrentDate(now);
+      setTodayKey(toDateKey(now));
+      shouldPersistRef.current = false;
+      if (loaded) {
+        setState(loaded);
+      } else {
+        setState(createEmptyState(now));
+      }
+      setIsHydrated(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHydrated || !shouldPersistRef.current) return;
+    void storageRepository.saveState(state);
+  }, [state, isHydrated]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+
+    const syncClock = () => {
+      const now = new Date();
+      const nextKey = toDateKey(now);
+      setTodayKey((prev) => (prev === nextKey ? prev : nextKey));
+      setCurrentDate((prev) => {
+        if (
+          prev &&
+          toDateKey(prev) === nextKey &&
+          prev.getHours() === now.getHours()
+        ) {
+          return prev;
+        }
+        return now;
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncClock();
+      }
+    };
+
+    const intervalId = window.setInterval(syncClock, 60_000);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [isHydrated]);
+
+  const commitState = useCallback((updater: (prev: AppState) => AppState) => {
+    shouldPersistRef.current = true;
+    setState((prev) => updater(prev));
+  }, []);
+
+  const activeModule = useMemo<ModuleId>(() => {
+    if (
+      activeModuleState === "overview" ||
+      state.profile.enabledModules.includes(activeModuleState)
+    ) {
+      return activeModuleState;
+    }
+    return "overview";
+  }, [activeModuleState, state.profile.enabledModules]);
+
+  const setActiveModule = useCallback(
+    (moduleId: ModuleId) => {
+      if (
+        moduleId === "overview" ||
+        state.profile.enabledModules.includes(moduleId)
+      ) {
+        setActiveModuleState(moduleId);
+      } else {
+        setActiveModuleState("overview");
+      }
+    },
+    [state.profile.enabledModules]
+  );
+
+  const completeOnboarding = useCallback((payload: OnboardingPayload) => {
+    const next = createInitialStateFromOnboarding(payload, new Date());
+    shouldPersistRef.current = true;
+    setState(next);
+    setActiveModuleState("overview");
+  }, []);
+
+  const updateProfile = useCallback(
+    (patch: {
+      name?: string;
+      waterGoalMl?: number;
+      yearlyBooksGoal?: number;
+      enabledModules?: ModuleId[];
+    }) => {
+      commitState((prev) => {
+        const nextWaterGoal = patch.waterGoalMl ?? prev.profile.waterGoalMl;
+        const nextModules = patch.enabledModules
+          ? patch.enabledModules.includes("overview")
+            ? patch.enabledModules
+            : (["overview", ...patch.enabledModules] as ModuleId[])
+          : prev.profile.enabledModules;
+
+        const nextHabits =
+          patch.waterGoalMl !== undefined
+            ? prev.habits.map((h) =>
+                h.isWater || h.id === "habit-agua"
+                  ? { ...h, dailyTarget: nextWaterGoal }
+                  : h
+              )
+            : prev.habits;
+
+        return {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            name: patch.name !== undefined ? patch.name : prev.profile.name,
+            waterGoalMl: nextWaterGoal,
+            yearlyBooksGoal:
+              patch.yearlyBooksGoal !== undefined
+                ? Math.max(1, patch.yearlyBooksGoal)
+                : prev.profile.yearlyBooksGoal,
+            enabledModules: nextModules,
+          },
+          habits: nextHabits,
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const toggleModule = useCallback(
+    (moduleId: ModuleId) => {
+      if (moduleId === "overview") return;
+      commitState((prev) => {
+        const has = prev.profile.enabledModules.includes(moduleId);
+        const nextModules = has
+          ? prev.profile.enabledModules.filter((m) => m !== moduleId)
+          : [...prev.profile.enabledModules, moduleId];
+        return {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            enabledModules: nextModules,
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  // Tasks & Categories
+  const addTask = useCallback(
+    (input: {
+      title: string;
+      dateKey: string;
+      time?: string;
+      category?: string;
+      description?: string;
+      startDate?: string;
+      checklist?: TaskChecklistItem[];
+      recurrence?: TaskRecurrence;
+    }) => {
+      const trimmed = input.title.trim();
+      if (!trimmed) return;
+      const newTask: TaskItem = {
+        id: createId("task"),
+        title: trimmed,
+        dateKey: input.dateKey,
+        time: input.time?.trim() || undefined,
+        category: input.category ?? "foco",
+        completed: false,
+        createdAt: new Date().toISOString(),
+        description: input.description?.trim() || undefined,
+        startDate: input.startDate ?? (input.dateKey || undefined),
+        checklist: input.checklist ?? [],
+        recurrence: input.recurrence ?? { type: "none" },
+        completedDates: [],
+      };
+      commitState((prev) => ({
+        ...prev,
+        tasks: [newTask, ...prev.tasks],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateTask = useCallback(
+    (taskId: string, patch: Partial<Omit<TaskItem, "id" | "createdAt">>) => {
+      commitState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId ? { ...t, ...patch } : t
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const toggleTask = useCallback(
+    (taskId: string, dateKey?: string) => {
+      const targetKey = dateKey ?? todayKey;
+      commitState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => {
+          if (t.id !== taskId) return t;
+          if (t.recurrence && t.recurrence.type !== "none") {
+            const dates = t.completedDates ?? [];
+            const exists = dates.includes(targetKey);
+            return {
+              ...t,
+              completedDates: exists
+                ? dates.filter((d) => d !== targetKey)
+                : [...dates, targetKey],
+            };
+          }
+          return { ...t, completed: !t.completed };
+        }),
+      }));
+    },
+    [commitState, todayKey]
+  );
+
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+      }));
+    },
+    [commitState]
+  );
+
+  const rolloverPendingTasksToTomorrow = useCallback(
+    (fromDateKey?: string): number => {
+      const anchorKey = fromDateKey ?? todayKey;
+      const tomorrowKey = addDays(anchorKey, 1);
+      const movedCount = state.tasks.filter(
+        (task) =>
+          task.dateKey.trim() !== "" &&
+          (!task.recurrence || task.recurrence.type === "none") &&
+          !task.completed &&
+          task.dateKey <= anchorKey
+      ).length;
+
+      if (movedCount === 0) return 0;
+
+      commitState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((task) =>
+          task.dateKey.trim() !== "" &&
+          (!task.recurrence || task.recurrence.type === "none") &&
+          !task.completed &&
+          task.dateKey <= anchorKey
+            ? { ...task, dateKey: tomorrowKey }
+            : task
+        ),
+      }));
+
+      return movedCount;
+    },
+    [commitState, state.tasks, todayKey]
+  );
+
+  const addTaskCategory = useCallback(
+    (input: { name: string; color: TaskTagColor }): TaskCategoryItem => {
+      const created: TaskCategoryItem = {
+        id: createId("cat"),
+        name: input.name.trim() || "Tag",
+        color: input.color,
+      };
+      commitState((prev) => ({
+        ...prev,
+        taskCategories: [...prev.taskCategories, created],
+      }));
+      return created;
+    },
+    [commitState]
+  );
+
+  const updateTaskCategory = useCallback(
+    (id: string, patch: Partial<Omit<TaskCategoryItem, "id">>) => {
+      commitState((prev) => ({
+        ...prev,
+        taskCategories: prev.taskCategories.map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteTaskCategory = useCallback(
+    (id: string) => {
+      commitState((prev) => {
+        if (prev.taskCategories.length <= 1) return prev;
+        const remaining = prev.taskCategories.filter((c) => c.id !== id);
+        const fallbackId = remaining[0]?.id ?? "foco";
+        return {
+          ...prev,
+          taskCategories: remaining,
+          tasks: prev.tasks.map((t) =>
+            t.category === id ? { ...t, category: fallbackId } : t
+          ),
+          routineBlocks: prev.routineBlocks.map((b) =>
+            b.category === id ? { ...b, category: fallbackId } : b
+          ),
+        };
+      });
+    },
+    [commitState]
+  );
+
+  // Routine blocks
+  const addRoutineBlock = useCallback(
+    (block: Omit<RoutineBlock, "id" | "completedDates">) => {
+      const created: RoutineBlock = {
+        ...block,
+        id: createId("routine"),
+        completedDates: [],
+      };
+      commitState((prev) => ({
+        ...prev,
+        routineBlocks: [...prev.routineBlocks, created].sort((a, b) =>
+          a.startTime.localeCompare(b.startTime)
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const updateRoutineBlock = useCallback(
+    (id: string, patch: Partial<Omit<RoutineBlock, "id">>) => {
+      commitState((prev) => ({
+        ...prev,
+        routineBlocks: prev.routineBlocks
+          .map((b) => (b.id === id ? { ...b, ...patch } : b))
+          .sort((a, b) => a.startTime.localeCompare(b.startTime)),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteRoutineBlock = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        routineBlocks: prev.routineBlocks.filter((b) => b.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const toggleRoutineBlockForDate = useCallback(
+    (id: string, dateKey: string) => {
+      commitState((prev) => ({
+        ...prev,
+        routineBlocks: prev.routineBlocks.map((b) => {
+          if (b.id !== id) return b;
+          const exists = b.completedDates.includes(dateKey);
+          return {
+            ...b,
+            completedDates: exists
+              ? b.completedDates.filter((d) => d !== dateKey)
+              : [...b.completedDates, dateKey],
+          };
+        }),
+      }));
+    },
+    [commitState]
+  );
+
+  // Habits & Water (any habit can now be edited, hidden, or deleted freely)
+  const addHabit = useCallback(
+    (habit: Omit<HabitDefinition, "id">) => {
+      const created: HabitDefinition = {
+        ...habit,
+        id: createId("habit"),
+      };
+      commitState((prev) => ({
+        ...prev,
+        habits: [...prev.habits, created],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateHabit = useCallback(
+    (id: string, patch: Partial<Omit<HabitDefinition, "id">>) => {
+      commitState((prev) => {
+        const targetHabit = prev.habits.find((h) => h.id === id);
+        const nextHabits = prev.habits.map((h) =>
+          h.id === id ? { ...h, ...patch } : h
+        );
+        const nextWaterGoal =
+          (targetHabit?.isWater || id === "habit-agua") &&
+          patch.dailyTarget !== undefined
+            ? patch.dailyTarget
+            : prev.profile.waterGoalMl;
+
+        return {
+          ...prev,
+          habits: nextHabits,
+          profile: {
+            ...prev.profile,
+            waterGoalMl: nextWaterGoal,
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const toggleHabitHidden = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        habits: prev.habits.map((h) =>
+          h.id === id ? { ...h, hidden: !h.hidden } : h
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteHabit = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        habits: prev.habits.filter((h) => h.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const toggleBooleanHabit = useCallback(
+    (habitId: string, dateKey: string) => {
+      commitState((prev) => {
+        const dayLog = prev.habitLogs[dateKey] ?? {};
+        const current = dayLog[habitId] ?? 0;
+        const nextVal = current >= 1 ? 0 : 1;
+        return {
+          ...prev,
+          habitLogs: {
+            ...prev.habitLogs,
+            [dateKey]: {
+              ...dayLog,
+              [habitId]: nextVal,
+            },
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const setHabitValue = useCallback(
+    (habitId: string, dateKey: string, value: number) => {
+      const safe = Math.max(0, Math.round(value));
+      commitState((prev) => {
+        const dayLog = prev.habitLogs[dateKey] ?? {};
+        return {
+          ...prev,
+          habitLogs: {
+            ...prev.habitLogs,
+            [dateKey]: {
+              ...dayLog,
+              [habitId]: safe,
+            },
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const addHabitValue = useCallback(
+    (habitId: string, dateKey: string, delta: number) => {
+      commitState((prev) => {
+        const dayLog = prev.habitLogs[dateKey] ?? {};
+        const current = dayLog[habitId] ?? 0;
+        const nextVal = Math.max(0, current + delta);
+        return {
+          ...prev,
+          habitLogs: {
+            ...prev.habitLogs,
+            [dateKey]: {
+              ...dayLog,
+              [habitId]: nextVal,
+            },
+          },
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const activeWaterHabit = useMemo(() => {
+    return (
+      state.habits.find(
+        (h) =>
+          !h.hidden &&
+          (h.isWater ||
+            h.id === "habit-agua" ||
+            h.name.toLowerCase() === "água")
+      ) ?? null
+    );
+  }, [state.habits]);
+
+  const waterHabitId = activeWaterHabit?.id ?? "habit-agua";
+
+  const getWaterTodayMl = useCallback(
+    (dateKey?: string): number => {
+      const key = dateKey ?? todayKey;
+      return state.habitLogs[key]?.[waterHabitId] ?? 0;
+    },
+    [state.habitLogs, todayKey, waterHabitId]
+  );
+
+  const addWaterMl = useCallback(
+    (deltaMl: number, dateKey?: string) => {
+      const key = dateKey ?? todayKey;
+      addHabitValue(waterHabitId, key, deltaMl);
+    },
+    [addHabitValue, todayKey, waterHabitId]
+  );
+
+  // Goals 2027
+  const addGoal = useCallback(
+    (goal: Omit<Goal2027, "id" | "createdAt">) => {
+      const created: Goal2027 = {
+        ...goal,
+        id: createId("goal"),
+        progress: Math.max(0, Math.min(100, Math.round(goal.progress))),
+        createdAt: new Date().toISOString(),
+      };
+      commitState((prev) => ({
+        ...prev,
+        goals: [created, ...prev.goals],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateGoal = useCallback(
+    (id: string, patch: Partial<Omit<Goal2027, "id" | "createdAt">>) => {
+      commitState((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => {
+          if (g.id !== id) return g;
+          const nextProgress =
+            patch.progress !== undefined
+              ? Math.max(0, Math.min(100, Math.round(patch.progress)))
+              : g.progress;
+          return { ...g, ...patch, progress: nextProgress };
+        }),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteGoal = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        goals: prev.goals.filter((g) => g.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const toggleGoalMilestone = useCallback(
+    (goalId: string, milestoneId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        goals: prev.goals.map((g) => {
+          if (g.id !== goalId) return g;
+          const nextMilestones = g.milestones.map((m) =>
+            m.id === milestoneId ? { ...m, completed: !m.completed } : m
+          );
+          const nextProgress =
+            nextMilestones.length > 0
+              ? Math.round(
+                  (nextMilestones.filter((m) => m.completed).length /
+                    nextMilestones.length) *
+                    100
+                )
+              : g.progress;
+          return {
+            ...g,
+            milestones: nextMilestones,
+            progress: nextProgress,
+          };
+        }),
+      }));
+    },
+    [commitState]
+  );
+
+  // Books & Quotes
+  const addBook = useCallback(
+    (book: Omit<BookItem, "id">) => {
+      const created: BookItem = {
+        ...book,
+        id: createId("book"),
+        totalPages: Math.max(1, book.totalPages),
+        currentPage: Math.max(0, Math.min(book.totalPages, book.currentPage)),
+      };
+      commitState((prev) => ({
+        ...prev,
+        books: [created, ...prev.books],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateBook = useCallback(
+    (id: string, patch: Partial<Omit<BookItem, "id">>) => {
+      commitState((prev) => ({
+        ...prev,
+        books: prev.books.map((b) => {
+          if (b.id !== id) return b;
+          const totalPages = Math.max(1, patch.totalPages ?? b.totalPages);
+          const rawCurrent = patch.currentPage ?? b.currentPage;
+          const currentPage = Math.max(0, Math.min(totalPages, rawCurrent));
+          const autoFinished =
+            currentPage >= totalPages && patch.status === undefined
+              ? "finished"
+              : patch.status ?? b.status;
+          return {
+            ...b,
+            ...patch,
+            totalPages,
+            currentPage: autoFinished === "finished" ? totalPages : currentPage,
+            status: autoFinished,
+            finishedAt:
+              autoFinished === "finished"
+                ? patch.finishedAt ?? b.finishedAt ?? todayKey
+                : undefined,
+          };
+        }),
+      }));
+    },
+    [commitState, todayKey]
+  );
+
+  const deleteBook = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        books: prev.books.filter((b) => b.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const addQuote = useCallback(
+    (quote: Omit<BookQuote, "id" | "createdAt">) => {
+      const created: BookQuote = {
+        ...quote,
+        id: createId("quote"),
+        createdAt: new Date().toISOString(),
+      };
+      commitState((prev) => ({
+        ...prev,
+        quotes: [created, ...prev.quotes],
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteQuote = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        quotes: prev.quotes.filter((q) => q.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  // Notes
+  const addNote = useCallback(
+    (
+      initial?: Partial<Omit<NoteItem, "id" | "createdAt" | "updatedAt">>
+    ): NoteItem => {
+      const nowIso = new Date().toISOString();
+      const created: NoteItem = {
+        id: createId("note"),
+        title: initial?.title ?? "",
+        content: initial?.content ?? "",
+        contentHtml: initial?.contentHtml ?? "",
+        pinned: initial?.pinned ?? false,
+        tags: initial?.tags ?? [],
+        checklist: initial?.checklist ?? [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      commitState((prev) => ({
+        ...prev,
+        notes: [created, ...prev.notes],
+      }));
+      return created;
+    },
+    [commitState]
+  );
+
+  const updateNote = useCallback(
+    (id: string, patch: Partial<Omit<NoteItem, "id" | "createdAt">>) => {
+      commitState((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === id
+            ? { ...n, ...patch, updatedAt: new Date().toISOString() }
+            : n
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const togglePinNote = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        notes: prev.notes.map((n) =>
+          n.id === id ? { ...n, pinned: !n.pinned } : n
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const deleteNote = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        notes: prev.notes.filter((n) => n.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  // Content (Social Media Studio)
+  const addContentItem = useCallback(
+    (
+      item: Omit<ContentItem, "id" | "createdAt" | "platform"> & {
+        platform?: SocialPlatform;
+      }
+    ) => {
+      const created: ContentItem = {
+        ...item,
+        platform: item.platform ?? "instagram",
+        id: createId("content"),
+        createdAt: new Date().toISOString(),
+      };
+      commitState((prev) => ({
+        ...prev,
+        contentItems: [created, ...prev.contentItems],
+      }));
+    },
+    [commitState]
+  );
+
+  const updateContentItem = useCallback(
+    (id: string, patch: Partial<Omit<ContentItem, "id" | "createdAt">>) => {
+      commitState((prev) => ({
+        ...prev,
+        contentItems: prev.contentItems.map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const moveContentStage = useCallback(
+    (id: string, stage: ContentStage) => {
+      commitState((prev) => ({
+        ...prev,
+        contentItems: prev.contentItems.map((c) =>
+          c.id === id ? { ...c, stage } : c
+        ),
+      }));
+    },
+    [commitState]
+  );
+
+  const reorderContentItem = useCallback(
+    (
+      draggedId: string,
+      targetStage: ContentStage,
+      beforeItemId?: string | null
+    ) => {
+      commitState((prev) => {
+        const dragged = prev.contentItems.find((c) => c.id === draggedId);
+        if (!dragged) return prev;
+        if (beforeItemId && beforeItemId === draggedId) return prev;
+
+        const updatedItem: ContentItem = { ...dragged, stage: targetStage };
+        const remaining = prev.contentItems.filter((c) => c.id !== draggedId);
+
+        if (beforeItemId) {
+          const targetIdx = remaining.findIndex((c) => c.id === beforeItemId);
+          if (targetIdx !== -1) {
+            return {
+              ...prev,
+              contentItems: [
+                ...remaining.slice(0, targetIdx),
+                updatedItem,
+                ...remaining.slice(targetIdx),
+              ],
+            };
+          }
+        }
+
+        // Append right after the last item in targetStage (or at end of list)
+        let lastStageIdx = -1;
+        for (let i = 0; i < remaining.length; i++) {
+          if (remaining[i].stage === targetStage) {
+            lastStageIdx = i;
+          }
+        }
+
+        if (lastStageIdx !== -1) {
+          return {
+            ...prev,
+            contentItems: [
+              ...remaining.slice(0, lastStageIdx + 1),
+              updatedItem,
+              ...remaining.slice(lastStageIdx + 1),
+            ],
+          };
+        }
+
+        return {
+          ...prev,
+          contentItems: [...remaining, updatedItem],
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const deleteContentItem = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        contentItems: prev.contentItems.filter((c) => c.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  // Account actions
+  const loadDemoData = useCallback(async () => {
+    const now = new Date();
+    setCurrentDate(now);
+    setTodayKey(toDateKey(now));
+    const demo = await storageRepository.loadDemoState(now);
+    shouldPersistRef.current = false;
+    setState(demo);
+    setActiveModuleState("overview");
+  }, []);
+
+  const resetAccount = useCallback(async () => {
+    const empty = await storageRepository.resetState();
+    shouldPersistRef.current = false;
+    setState(empty);
+    setActiveModuleState("overview");
+    setIsSettingsOpen(false);
+  }, []);
+
+  const streakStats = useMemo<StreakStats>(() => {
+    if (!currentDate) {
+      return {
+        currentStreak: 0,
+        bestStreak: 0,
+        average16Weeks: 0,
+        average32Weeks: 0,
+        averageYear: 0,
+      };
+    }
+    return computeStreaks(state.habits, state.habitLogs, currentDate);
+  }, [state.habits, state.habitLogs, currentDate]);
+
+  const value = useMemo<CreativeLifeContextValue>(
+    () => ({
+      state,
+      isHydrated,
+      todayKey,
+      currentDate,
+      activeModule,
+      setActiveModule,
+      isSettingsOpen,
+      setIsSettingsOpen,
+      streakStats,
+      activeWaterHabit,
+      completeOnboarding,
+      updateProfile,
+      toggleModule,
+      addTask,
+      updateTask,
+      toggleTask,
+      deleteTask,
+      rolloverPendingTasksToTomorrow,
+      addTaskCategory,
+      updateTaskCategory,
+      deleteTaskCategory,
+      addRoutineBlock,
+      updateRoutineBlock,
+      deleteRoutineBlock,
+      toggleRoutineBlockForDate,
+      addHabit,
+      updateHabit,
+      toggleHabitHidden,
+      deleteHabit,
+      toggleBooleanHabit,
+      setHabitValue,
+      addHabitValue,
+      getWaterTodayMl,
+      addWaterMl,
+      addGoal,
+      updateGoal,
+      deleteGoal,
+      toggleGoalMilestone,
+      addBook,
+      updateBook,
+      deleteBook,
+      addQuote,
+      deleteQuote,
+      addNote,
+      updateNote,
+      togglePinNote,
+      deleteNote,
+      addContentItem,
+      updateContentItem,
+      moveContentStage,
+      reorderContentItem,
+      deleteContentItem,
+      loadDemoData,
+      resetAccount,
+    }),
+    [
+      state,
+      isHydrated,
+      todayKey,
+      currentDate,
+      activeModule,
+      setActiveModule,
+      isSettingsOpen,
+      streakStats,
+      activeWaterHabit,
+      completeOnboarding,
+      updateProfile,
+      toggleModule,
+      addTask,
+      updateTask,
+      toggleTask,
+      deleteTask,
+      rolloverPendingTasksToTomorrow,
+      addTaskCategory,
+      updateTaskCategory,
+      deleteTaskCategory,
+      addRoutineBlock,
+      updateRoutineBlock,
+      deleteRoutineBlock,
+      toggleRoutineBlockForDate,
+      addHabit,
+      updateHabit,
+      toggleHabitHidden,
+      deleteHabit,
+      toggleBooleanHabit,
+      setHabitValue,
+      addHabitValue,
+      getWaterTodayMl,
+      addWaterMl,
+      addGoal,
+      updateGoal,
+      deleteGoal,
+      toggleGoalMilestone,
+      addBook,
+      updateBook,
+      deleteBook,
+      addQuote,
+      deleteQuote,
+      addNote,
+      updateNote,
+      togglePinNote,
+      deleteNote,
+      addContentItem,
+      updateContentItem,
+      moveContentStage,
+      reorderContentItem,
+      deleteContentItem,
+      loadDemoData,
+      resetAccount,
+    ]
+  );
+
+  return (
+    <CreativeLifeContext.Provider value={value}>
+      {children}
+    </CreativeLifeContext.Provider>
+  );
+}
+
+export function useCreativeLife(): CreativeLifeContextValue {
+  const ctx = useContext(CreativeLifeContext);
+  if (!ctx) {
+    throw new Error(
+      "useCreativeLife must be used inside a CreativeLifeProvider."
+    );
+  }
+  return ctx;
+}

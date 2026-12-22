@@ -1,0 +1,374 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Clapperboard,
+  Database,
+  FileText,
+  Flame,
+  LayoutGrid,
+  Moon,
+  RotateCcw,
+  Settings2,
+  Sun,
+  Target,
+} from "lucide-react";
+import { useCreativeLife } from "@/context/CreativeLifeContext";
+import { useTheme } from "@/context/ThemeContext";
+import { MODULE_METADATA, type ModuleId } from "@/lib/storage";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+
+const MODULE_ORDER: ModuleId[] = [
+  "overview",
+  "week",
+  "habits",
+  "goals",
+  "reading",
+  "notes",
+  "content",
+];
+
+export const MODULE_ICONS: Record<
+  ModuleId,
+  React.ComponentType<{ className?: string }>
+> = {
+  overview: LayoutGrid,
+  week: CalendarDays,
+  habits: CheckCircle2,
+  goals: Target,
+  reading: BookOpen,
+  notes: FileText,
+  content: Clapperboard,
+};
+
+function getInitials(name: string): string {
+  const clean = name.trim();
+  if (!clean) return "CL";
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function TopNav() {
+  const {
+    state,
+    activeModule,
+    setActiveModule,
+    isSettingsOpen,
+    setIsSettingsOpen,
+    streakStats,
+    loadDemoData,
+    resetAccount,
+  } = useCreativeLife();
+  const { theme, toggleTheme } = useTheme();
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [scrollHidden, setScrollHidden] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const lastScrollYRef = useRef(0);
+
+  const isHidden = scrollHidden && !menuOpen && !isSettingsOpen;
+
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+
+    const handleScroll = () => {
+      const currentY = Math.max(0, window.scrollY);
+      const delta = currentY - lastScrollYRef.current;
+
+      if (currentY <= 80) {
+        setScrollHidden(false);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      if (Math.abs(delta) < 6) {
+        return;
+      }
+
+      setScrollHidden(delta > 0);
+      lastScrollYRef.current = currentY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, []);
+
+  const visibleModules = MODULE_ORDER.filter(
+    (id) => id === "overview" || state.profile.enabledModules.includes(id)
+  );
+
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setConfirmReset(false);
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+        setConfirmReset(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setConfirmReset(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [menuOpen]);
+
+  const userName = state.profile.name.trim() || "Criador";
+  const initials = getInitials(userName);
+
+  return (
+    <>
+      {/* Subtle top viewport fade mask behind TopNav to prevent scrolled content peeking above the pill */}
+      <div
+        aria-hidden="true"
+        className={`fixed top-0 inset-x-0 h-20 pointer-events-none z-30 transition-opacity duration-300 ease-out ${
+          isHidden ? "opacity-0" : "opacity-100"
+        }`}
+        style={{
+          background:
+            "linear-gradient(to bottom, var(--bg-canvas) 0%, var(--bg-canvas) 35%, transparent 100%)",
+        }}
+      />
+
+      <header
+        onFocus={() => setScrollHidden(false)}
+        className={`fixed top-0 inset-x-0 z-40 pointer-events-none px-4 sm:px-6 pt-3 sm:pt-4 transition-all duration-300 ease-out ${
+          isHidden
+            ? "-translate-y-[140%] opacity-0"
+            : "translate-y-0 opacity-100"
+        }`}
+      >
+        <div className="mx-auto w-full max-w-6xl">
+          <div
+            className={`${
+              isHidden ? "pointer-events-none" : "pointer-events-auto"
+            } relative overflow-visible w-full h-[54px] flex items-center justify-between gap-2 sm:gap-3 rounded-full bg-white/65 dark:bg-[#0B0C12]/55 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_28px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_12px_32px_rgba(0,0,0,0.45)] px-3 sm:px-4`}
+          >
+          {/* Left: Brand */}
+          <button
+            type="button"
+            onClick={() => setActiveModule("overview")}
+            className="shrink-0 rounded-full pr-1 cursor-pointer"
+            aria-label="Ir para o painel inicial Creative Life"
+          >
+            <BrandLogo />
+          </button>
+
+          {/* Center: Clean Desktop Module Tabs (zero inner rectangle/border) */}
+          <nav
+            aria-label="Navegação principal"
+            className="hidden lg:flex items-center gap-1"
+          >
+            {visibleModules.map((id) => {
+              const isActive = activeModule === id;
+              const Icon = MODULE_ICONS[id];
+              const meta = MODULE_METADATA[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveModule(id)}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`relative flex items-center gap-1 xl:gap-1.5 rounded-full px-2.5 xl:px-3 py-1.5 text-xs xl:text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? "text-[#09090B]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="activeNavPill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 rounded-full bg-[#B8FF00] lime-glow"
+                    />
+                  )}
+                  <Icon
+                    className={`hidden xl:block relative z-10 h-3.5 w-3.5 shrink-0 ${
+                      isActive
+                        ? "text-[#09090B]"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  />
+                  <span className="relative z-10 font-display font-semibold">
+                    {meta.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right: Streak + Theme Toggle + Profile Menu */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                state.profile.enabledModules.includes("habits")
+                  ? setActiveModule("habits")
+                  : setActiveModule("overview")
+              }
+              title="Sequência atual de consistência"
+              className="flex items-center gap-1.5 rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-purple)] cursor-pointer"
+            >
+              <Flame className="h-3.5 w-3.5 text-[var(--accent-lime-text)] shrink-0" />
+              <span className="tabular-nums font-display font-bold">
+                {streakStats.currentStreak}
+              </span>
+              <span className="hidden xl:inline text-[var(--text-secondary)] font-normal">
+                {streakStats.currentStreak === 1 ? "dia" : "dias"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Alternar modo claro e escuro"
+              title={
+                theme === "dark"
+                  ? "Mudar para modo claro"
+                  : "Mudar para modo escuro"
+              }
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
+            {/* Profile Avatar + Strictly Absolute Popover */}
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (menuOpen) {
+                    closeMenu();
+                  } else {
+                    setMenuOpen(true);
+                  }
+                }}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                aria-label="Menu do perfil"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] font-display text-xs font-bold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-lime-border)] cursor-pointer"
+              >
+                {initials}
+              </button>
+
+              <AnimatePresence>
+                {menuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ duration: 0.16 }}
+                    role="menu"
+                    className="absolute right-0 top-full mt-3 z-50 w-64 rounded-2xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] p-2 shadow-2xl"
+                  >
+                    <div className="px-3 py-2.5 border-b border-[var(--border-glass)]">
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        Espaço pessoal
+                      </p>
+                      <p className="mt-0.5 font-display text-sm font-bold text-[var(--text-primary)] truncate">
+                        {userName}
+                      </p>
+                    </div>
+
+                    <div className="py-1.5 space-y-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeMenu();
+                          setIsSettingsOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+                      >
+                        <Settings2 className="h-4 w-4 text-[var(--accent-lime-text)]" />
+                        <span>Configurações e módulos</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={async () => {
+                          closeMenu();
+                          await loadDemoData();
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+                      >
+                        <Database className="h-4 w-4 text-[var(--accent-purple-text)]" />
+                        <span>Carregar demonstração</span>
+                      </button>
+
+                      {!confirmReset ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setConfirmReset(true)}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          <span>Resetar conta</span>
+                        </button>
+                      ) : (
+                        <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-2.5">
+                          <p className="text-xs text-[var(--text-primary)]">
+                            Apagar todos os dados locais e reiniciar onboarding?
+                          </p>
+                          <div className="mt-2 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                closeMenu();
+                                await resetAccount();
+                              }}
+                              className="flex-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 cursor-pointer"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmReset(false)}
+                              className="flex-1 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+          </div>
+        </div>
+      </header>
+    </>
+  );
+}
