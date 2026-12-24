@@ -46,11 +46,17 @@ const STEP_LABELS = [
 ] as const;
 
 export function OnboardingFlow() {
-  const { completeOnboarding, loadDemoData } = useCreativeLife();
+  const { state, completeOnboarding, loadDemoData } = useCreativeLife();
   const { theme, toggleTheme } = useTheme();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() =>
+    state.profile.name &&
+    state.profile.name !== "Creativo" &&
+    state.profile.name !== "Criador"
+      ? state.profile.name
+      : ""
+  );
   const [waterGoalMl, setWaterGoalMl] = useState(2500);
   const [waterGoalDraft, setWaterGoalDraft] = useState("2500");
   const [enabledModules, setEnabledModules] = useState<ModuleId[]>([
@@ -115,7 +121,7 @@ export function OnboardingFlow() {
 
   const handleFinish = () => {
     completeOnboarding({
-      name: name.trim() || "Criador",
+      name: name.trim() || "Creativo",
       waterGoalMl,
       enabledModules,
       habits,
@@ -224,7 +230,7 @@ export function OnboardingFlow() {
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Ex.: Matheus, Ana, Lucas..."
+                      placeholder="Ex.: Ana, Lucas, Carla..."
                       autoFocus
                       className="cl-input w-full rounded-xl px-4 py-3 text-base"
                     />

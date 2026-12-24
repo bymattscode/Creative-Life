@@ -145,7 +145,7 @@ export function createInitialStateFromOnboarding(
     ...base,
     profile: {
       ...base.profile,
-      name: payload.name.trim() || "Criador",
+      name: payload.name.trim() || "Creativo",
       waterGoalMl: payload.waterGoalMl,
       onboardingCompleted: true,
       enabledModules: ensuredModules,
@@ -211,7 +211,7 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
   return {
     schemaVersion: SCHEMA_VERSION,
     profile: {
-      name: "Matheus",
+      name: "Creativo",
       waterGoalMl,
       onboardingCompleted: true,
       enabledModules: [...DEFAULT_ENABLED_MODULES],

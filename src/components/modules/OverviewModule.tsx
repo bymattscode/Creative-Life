@@ -32,6 +32,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 export function OverviewModule() {
   const {
     state,
+    isSandbox,
     currentDate,
     todayKey,
     streakStats,
@@ -48,7 +49,7 @@ export function OverviewModule() {
 
   const [quickTaskTitle, setQuickTaskTitle] = useState("");
 
-  const userName = state.profile.name.trim() || "Criador";
+  const userName = state.profile.name.trim() || "Creativo";
   const greeting = currentDate ? getGreeting(currentDate.getHours()) : "Olá";
   const formattedDate = currentDate ? formatPtBrDate(currentDate) : "";
 
@@ -261,7 +262,11 @@ export function OverviewModule() {
               </p>
               <button
                 type="button"
-                onClick={() => setIsSettingsOpen(true)}
+                onClick={() =>
+                  isSandbox
+                    ? setActiveModule("habits")
+                    : setIsSettingsOpen(true)
+                }
                 className="self-start rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] cursor-pointer"
               >
                 Gerenciar hábitos

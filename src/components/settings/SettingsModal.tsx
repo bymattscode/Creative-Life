@@ -86,7 +86,7 @@ function SettingsModalContent() {
       });
     }
     updateProfile({
-      name: name.trim() || "Criador",
+      name: name.trim() || "Creativo",
       waterGoalMl: safeWater,
     });
     setSavedFeedback(true);

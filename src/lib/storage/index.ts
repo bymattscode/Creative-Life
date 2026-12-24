@@ -13,3 +13,4 @@ export * from "./types";
 export * from "./repository";
 export * from "./demo-data";
 export * from "./local-storage-repo";
+export * from "./supabase-sync";

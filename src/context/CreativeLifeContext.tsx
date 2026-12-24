@@ -15,10 +15,18 @@ import {
   toDateKey,
   type StreakStats,
 } from "@/lib/date-utils";
+import { useAuth } from "@/context/AuthContext";
 import {
+  clearStateForKey,
+  createDemoState,
   createEmptyState,
   createInitialStateFromOnboarding,
-  storageRepository,
+  DEFAULT_STORAGE_KEY,
+  fetchCloudWorkspace,
+  getUserStorageKey,
+  loadStateForKey,
+  saveStateForKey,
+  upsertCloudWorkspace,
   type AppState,
   type BookItem,
   type BookQuote,
@@ -38,6 +46,8 @@ import {
   type TaskTagColor,
 } from "@/lib/storage";
 
+export type SyncStatus = "synced" | "saving" | "offline";
+
 function createId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -48,12 +58,19 @@ function createId(prefix: string): string {
 export interface CreativeLifeContextValue {
   state: AppState;
   isHydrated: boolean;
+  isSandbox: boolean;
+  resetSandbox: () => void;
+  onRequestSignUp?: () => void;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
   todayKey: string;
   currentDate: Date | null;
   activeModule: ModuleId;
   setActiveModule: (module: ModuleId) => void;
   isSettingsOpen: boolean;
   setIsSettingsOpen: (open: boolean) => void;
+  isAccountModalOpen: boolean;
+  setIsAccountModalOpen: (open: boolean) => void;
   streakStats: StreakStats;
   activeWaterHabit: HabitDefinition | null;
 
@@ -174,46 +191,334 @@ const SSR_FALLBACK_STATE: AppState = createEmptyState(
 
 export function CreativeLifeProvider({
   children,
+  sandboxMode = false,
+  onRequestSignUp,
 }: {
   children: React.ReactNode;
+  sandboxMode?: boolean;
+  onRequestSignUp?: () => void;
 }) {
+  const auth = useAuth();
+  const isSupabaseEnabled = sandboxMode ? false : auth.isSupabaseEnabled;
+  const isAuthLoading = sandboxMode ? false : auth.isAuthLoading;
+  const authDisplayName = sandboxMode ? null : auth.authDisplayName;
+  const userId = sandboxMode ? null : (auth.user?.id ?? null);
+
+  const targetHydrationKey = sandboxMode
+    ? "sandbox"
+    : isSupabaseEnabled
+      ? isAuthLoading
+        ? null
+        : (userId ?? "signed-out")
+      : "local";
+
   const [state, setState] = useState<AppState>(SSR_FALLBACK_STATE);
-  const [isHydrated, setIsHydrated] = useState(false);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(
+    isSupabaseEnabled ? "synced" : "offline"
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [currentDate, setCurrentDate] = useState<Date | null>(null);
   const [todayKey, setTodayKey] = useState<string>("2026-01-01");
   const [activeModuleState, setActiveModuleState] =
     useState<ModuleId>("overview");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+
+  const isHydrated =
+    targetHydrationKey !== null && hydratedKey === targetHydrationKey;
 
   const shouldPersistRef = useRef(false);
+  const isDirtyRef = useRef(false);
+  const debounceTimerRef = useRef<number | null>(null);
+  const latestStateRef = useRef<AppState>(state);
+  const lastCloudUpdatedAtRef = useRef<string | null>(null);
+  const activeUserIdRef = useRef<string | null>(userId);
+  const syncRequestIdRef = useRef(0);
 
   useEffect(() => {
-    let cancelled = false;
+    latestStateRef.current = state;
+  }, [state]);
 
-    storageRepository.loadState().then((loaded) => {
-      if (cancelled) return;
+  useEffect(() => {
+    activeUserIdRef.current = userId;
+  }, [userId]);
+
+  const cancelPendingCloudSync = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
+
+  const flushCloudSync = useCallback(
+    async (targetUserId: string, snapshot: AppState) => {
+      if (sandboxMode || !isSupabaseEnabled || !targetUserId) return;
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        isDirtyRef.current = true;
+        setSyncStatus("offline");
+        return;
+      }
+
+      const requestId = ++syncRequestIdRef.current;
+      setSyncStatus("saving");
+
+      const result = await upsertCloudWorkspace(targetUserId, snapshot);
+
+      if (
+        activeUserIdRef.current !== targetUserId ||
+        syncRequestIdRef.current !== requestId
+      ) {
+        return;
+      }
+
+      if (result.error) {
+        isDirtyRef.current = true;
+        setSyncStatus("offline");
+        return;
+      }
+
+      isDirtyRef.current = false;
+      lastCloudUpdatedAtRef.current = result.updatedAt;
+      setLastSyncedAt(result.updatedAt);
+      setSyncStatus("synced");
+    },
+    [isSupabaseEnabled, sandboxMode]
+  );
+
+  // Hydrate workspace from sandbox demo, Supabase (with local cache fallback/migration), or localStorage
+  useEffect(() => {
+    if (targetHydrationKey === null) return;
+
+    let cancelled = false;
+    cancelPendingCloudSync();
+    syncRequestIdRef.current += 1;
+
+    async function hydrate() {
+      if (sandboxMode || targetHydrationKey === "sandbox") {
+        await Promise.resolve();
+        if (cancelled) return;
+        const now = new Date();
+        shouldPersistRef.current = false;
+        isDirtyRef.current = false;
+        lastCloudUpdatedAtRef.current = null;
+        setCurrentDate(now);
+        setTodayKey(toDateKey(now));
+        setState(createDemoState(now));
+        setSyncStatus("offline");
+        setLastSyncedAt(null);
+        setActiveModuleState("overview");
+        setIsSettingsOpen(false);
+        setIsAccountModalOpen(false);
+        setHydratedKey("sandbox");
+        return;
+      }
+
+      if (targetHydrationKey === "signed-out") {
+        await Promise.resolve();
+        if (cancelled) return;
+        const now = new Date();
+        shouldPersistRef.current = false;
+        isDirtyRef.current = false;
+        lastCloudUpdatedAtRef.current = null;
+        setCurrentDate(now);
+        setTodayKey(toDateKey(now));
+        setState(createEmptyState(now));
+        setSyncStatus("synced");
+        setLastSyncedAt(null);
+        setActiveModuleState("overview");
+        setIsSettingsOpen(false);
+        setIsAccountModalOpen(false);
+        setHydratedKey(targetHydrationKey);
+        return;
+      }
+
+      if (targetHydrationKey === "local" || !isSupabaseEnabled || !userId) {
+        await Promise.resolve();
+        if (cancelled) return;
+        const now = new Date();
+        const loaded = loadStateForKey(DEFAULT_STORAGE_KEY);
+        shouldPersistRef.current = false;
+        isDirtyRef.current = false;
+        lastCloudUpdatedAtRef.current = null;
+        setCurrentDate(now);
+        setTodayKey(toDateKey(now));
+        setState(loaded ?? createEmptyState(now));
+        setSyncStatus("offline");
+        setLastSyncedAt(null);
+        setHydratedKey(targetHydrationKey);
+        return;
+      }
+
       const now = new Date();
+      const userCacheKey = getUserStorageKey(userId);
+      const cloud = await fetchCloudWorkspace(userId);
+      if (cancelled) return;
+
+      if (!cloud.error && cloud.state) {
+        saveStateForKey(cloud.state, userCacheKey);
+        shouldPersistRef.current = false;
+        isDirtyRef.current = false;
+        lastCloudUpdatedAtRef.current = cloud.updatedAt;
+        setCurrentDate(now);
+        setTodayKey(toDateKey(now));
+        setState(cloud.state);
+        setSyncStatus("synced");
+        setLastSyncedAt(cloud.updatedAt);
+        setHydratedKey(targetHydrationKey);
+        return;
+      }
+
+      if (!cloud.error && !cloud.state) {
+        const userLocal = loadStateForKey(userCacheKey);
+        const legacyLocal = loadStateForKey(DEFAULT_STORAGE_KEY);
+        const usedLegacySeed =
+          !userLocal && Boolean(legacyLocal?.profile.onboardingCompleted);
+        const seedFromLocal =
+          userLocal ?? (usedLegacySeed ? legacyLocal : null);
+
+        if (seedFromLocal) {
+          saveStateForKey(seedFromLocal, userCacheKey);
+          if (usedLegacySeed) {
+            clearStateForKey(DEFAULT_STORAGE_KEY);
+          }
+          shouldPersistRef.current = false;
+          setCurrentDate(now);
+          setTodayKey(toDateKey(now));
+          setState(seedFromLocal);
+
+          const migrated = await upsertCloudWorkspace(userId, seedFromLocal);
+          if (cancelled) return;
+
+          if (migrated.error) {
+            isDirtyRef.current = true;
+            setSyncStatus("offline");
+            setLastSyncedAt(null);
+          } else {
+            isDirtyRef.current = false;
+            lastCloudUpdatedAtRef.current = migrated.updatedAt;
+            setSyncStatus("synced");
+            setLastSyncedAt(migrated.updatedAt);
+          }
+          setHydratedKey(targetHydrationKey);
+          return;
+        }
+
+        const fresh = createEmptyState(now);
+        if (authDisplayName) {
+          fresh.profile.name = authDisplayName;
+        }
+        shouldPersistRef.current = false;
+        isDirtyRef.current = false;
+        lastCloudUpdatedAtRef.current = null;
+        setCurrentDate(now);
+        setTodayKey(toDateKey(now));
+        setState(fresh);
+        setSyncStatus("synced");
+        setLastSyncedAt(null);
+        setHydratedKey(targetHydrationKey);
+        return;
+      }
+
+      // Network or server error while loading cloud: fallback to local user cache
+      const cached = loadStateForKey(userCacheKey);
+      const fallbackState = cached ?? createEmptyState(now);
+      if (!cached && authDisplayName) {
+        fallbackState.profile.name = authDisplayName;
+      }
+      shouldPersistRef.current = false;
+      isDirtyRef.current = false;
       setCurrentDate(now);
       setTodayKey(toDateKey(now));
-      shouldPersistRef.current = false;
-      if (loaded) {
-        setState(loaded);
-      } else {
-        setState(createEmptyState(now));
-      }
-      setIsHydrated(true);
-    });
+      setState(fallbackState);
+      setSyncStatus("offline");
+      setHydratedKey(targetHydrationKey);
+    }
+
+    void hydrate();
 
     return () => {
       cancelled = true;
+      cancelPendingCloudSync();
     };
-  }, []);
+  }, [
+    sandboxMode,
+    targetHydrationKey,
+    isSupabaseEnabled,
+    userId,
+    authDisplayName,
+    cancelPendingCloudSync,
+  ]);
 
+  // Persist immediately to localStorage + 800ms debounced cloud upsert
   useEffect(() => {
+    if (sandboxMode) return;
     if (!isHydrated || !shouldPersistRef.current) return;
-    void storageRepository.saveState(state);
-  }, [state, isHydrated]);
+    if (isSupabaseEnabled && !userId) return;
 
+    const storageKey = userId
+      ? getUserStorageKey(userId)
+      : DEFAULT_STORAGE_KEY;
+    saveStateForKey(state, storageKey);
+
+    if (!isSupabaseEnabled || !userId) return;
+
+    isDirtyRef.current = true;
+    cancelPendingCloudSync();
+
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      void flushCloudSync(userId, latestStateRef.current);
+    }, 800);
+
+    return () => {
+      cancelPendingCloudSync();
+    };
+  }, [
+    sandboxMode,
+    state,
+    isHydrated,
+    isSupabaseEnabled,
+    userId,
+    cancelPendingCloudSync,
+    flushCloudSync,
+  ]);
+
+  // Automatic retry on network reconnection
+  useEffect(() => {
+    if (sandboxMode || !isHydrated || !isSupabaseEnabled || !userId) return;
+
+    const handleOffline = () => {
+      setSyncStatus("offline");
+    };
+
+    const handleOnline = () => {
+      if (isDirtyRef.current) {
+        cancelPendingCloudSync();
+        void flushCloudSync(userId, latestStateRef.current);
+      } else {
+        setSyncStatus("synced");
+      }
+    };
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+
+    return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [
+    sandboxMode,
+    isHydrated,
+    isSupabaseEnabled,
+    userId,
+    cancelPendingCloudSync,
+    flushCloudSync,
+  ]);
+
+  // Clock tick + cross-device sync on tab visibility return
   useEffect(() => {
     if (!isHydrated) return;
 
@@ -234,9 +539,55 @@ export function CreativeLifeProvider({
     };
 
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        syncClock();
+      if (document.visibilityState !== "visible") return;
+      syncClock();
+
+      if (
+        sandboxMode ||
+        !isSupabaseEnabled ||
+        !userId ||
+        isDirtyRef.current ||
+        debounceTimerRef.current !== null
+      ) {
+        return;
       }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSyncStatus("offline");
+        return;
+      }
+
+      const mutationSeq = syncRequestIdRef.current;
+
+      void fetchCloudWorkspace(userId).then((cloud) => {
+        if (
+          syncRequestIdRef.current !== mutationSeq ||
+          activeUserIdRef.current !== userId ||
+          isDirtyRef.current ||
+          debounceTimerRef.current !== null
+        ) {
+          return;
+        }
+
+        if (cloud.error) {
+          setSyncStatus("offline");
+          return;
+        }
+
+        if (
+          cloud.state &&
+          cloud.updatedAt &&
+          (!lastCloudUpdatedAtRef.current ||
+            cloud.updatedAt > lastCloudUpdatedAtRef.current)
+        ) {
+          shouldPersistRef.current = false;
+          lastCloudUpdatedAtRef.current = cloud.updatedAt;
+          saveStateForKey(cloud.state, getUserStorageKey(userId));
+          setState(cloud.state);
+          setLastSyncedAt(cloud.updatedAt);
+          setSyncStatus("synced");
+        }
+      });
     };
 
     const intervalId = window.setInterval(syncClock, 60_000);
@@ -246,12 +597,26 @@ export function CreativeLifeProvider({
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [isHydrated]);
+  }, [sandboxMode, isHydrated, isSupabaseEnabled, userId]);
 
-  const commitState = useCallback((updater: (prev: AppState) => AppState) => {
-    shouldPersistRef.current = true;
-    setState((prev) => updater(prev));
-  }, []);
+  const markPendingCloudStatus = useCallback(() => {
+    if (sandboxMode || !isSupabaseEnabled || !userId) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSyncStatus("offline");
+    } else {
+      setSyncStatus("saving");
+    }
+  }, [sandboxMode, isSupabaseEnabled, userId]);
+
+  const commitState = useCallback(
+    (updater: (prev: AppState) => AppState) => {
+      syncRequestIdRef.current += 1;
+      shouldPersistRef.current = true;
+      markPendingCloudStatus();
+      setState((prev) => updater(prev));
+    },
+    [markPendingCloudStatus]
+  );
 
   const activeModule = useMemo<ModuleId>(() => {
     if (
@@ -277,12 +642,17 @@ export function CreativeLifeProvider({
     [state.profile.enabledModules]
   );
 
-  const completeOnboarding = useCallback((payload: OnboardingPayload) => {
-    const next = createInitialStateFromOnboarding(payload, new Date());
-    shouldPersistRef.current = true;
-    setState(next);
-    setActiveModuleState("overview");
-  }, []);
+  const completeOnboarding = useCallback(
+    (payload: OnboardingPayload) => {
+      const next = createInitialStateFromOnboarding(payload, new Date());
+      syncRequestIdRef.current += 1;
+      shouldPersistRef.current = true;
+      markPendingCloudStatus();
+      setState(next);
+      setActiveModuleState("overview");
+    },
+    [markPendingCloudStatus]
+  );
 
   const updateProfile = useCallback(
     (patch: {
@@ -1050,24 +1420,64 @@ export function CreativeLifeProvider({
     [commitState]
   );
 
-  // Account actions
-  const loadDemoData = useCallback(async () => {
+  // Account & Sandbox actions
+  const resetSandbox = useCallback(() => {
+    if (!sandboxMode) return;
     const now = new Date();
     setCurrentDate(now);
     setTodayKey(toDateKey(now));
-    const demo = await storageRepository.loadDemoState(now);
     shouldPersistRef.current = false;
+    setState(createDemoState(now));
+    setActiveModuleState("overview");
+    setIsSettingsOpen(false);
+    setIsAccountModalOpen(false);
+  }, [sandboxMode]);
+
+  const loadDemoData = useCallback(async () => {
+    if (sandboxMode) {
+      resetSandbox();
+      return;
+    }
+    const now = new Date();
+    setCurrentDate(now);
+    setTodayKey(toDateKey(now));
+    const demo = createDemoState(now);
+    syncRequestIdRef.current += 1;
+    shouldPersistRef.current = true;
+    markPendingCloudStatus();
     setState(demo);
     setActiveModuleState("overview");
-  }, []);
+  }, [sandboxMode, resetSandbox, markPendingCloudStatus]);
 
   const resetAccount = useCallback(async () => {
-    const empty = await storageRepository.resetState();
-    shouldPersistRef.current = false;
+    if (sandboxMode) {
+      resetSandbox();
+      return;
+    }
+    const now = new Date();
+    const empty = createEmptyState(now);
+    if (authDisplayName) {
+      empty.profile.name = authDisplayName;
+    }
+    const storageKey = userId
+      ? getUserStorageKey(userId)
+      : DEFAULT_STORAGE_KEY;
+    clearStateForKey(storageKey);
+    syncRequestIdRef.current += 1;
+    shouldPersistRef.current = Boolean(isSupabaseEnabled && userId);
+    markPendingCloudStatus();
     setState(empty);
     setActiveModuleState("overview");
     setIsSettingsOpen(false);
-  }, []);
+    setIsAccountModalOpen(false);
+  }, [
+    sandboxMode,
+    resetSandbox,
+    authDisplayName,
+    isSupabaseEnabled,
+    markPendingCloudStatus,
+    userId,
+  ]);
 
   const streakStats = useMemo<StreakStats>(() => {
     if (!currentDate) {
@@ -1086,12 +1496,19 @@ export function CreativeLifeProvider({
     () => ({
       state,
       isHydrated,
+      isSandbox: sandboxMode,
+      resetSandbox,
+      onRequestSignUp,
+      syncStatus,
+      lastSyncedAt,
       todayKey,
       currentDate,
       activeModule,
       setActiveModule,
       isSettingsOpen,
       setIsSettingsOpen,
+      isAccountModalOpen,
+      setIsAccountModalOpen,
       streakStats,
       activeWaterHabit,
       completeOnboarding,
@@ -1142,11 +1559,17 @@ export function CreativeLifeProvider({
     [
       state,
       isHydrated,
+      sandboxMode,
+      resetSandbox,
+      onRequestSignUp,
+      syncStatus,
+      lastSyncedAt,
       todayKey,
       currentDate,
       activeModule,
       setActiveModule,
       isSettingsOpen,
+      isAccountModalOpen,
       streakStats,
       activeWaterHabit,
       completeOnboarding,

@@ -1,16 +1,20 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import {
   CreativeLifeProvider,
   useCreativeLife,
 } from "@/context/CreativeLifeContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { LandingPage } from "@/components/landing/LandingPage";
+import { AuthScreen } from "@/components/auth/AuthScreen";
 import { TopNav } from "@/components/layout/TopNav";
 import { MobileDock } from "@/components/layout/MobileDock";
 import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { SettingsModal } from "@/components/settings/SettingsModal";
+import { AccountSecurityModal } from "@/components/settings/AccountSecurityModal";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { WeekModule } from "@/components/modules/WeekModule";
 import { HabitsModule } from "@/components/modules/HabitsModule";
@@ -70,24 +74,57 @@ function AtmosphericBackdrop() {
   );
 }
 
-function HydrationSkeleton() {
+function HydrationSkeleton({
+  label = "Preparando Creative Life...",
+}: {
+  label?: string;
+}) {
   return (
     <div className="min-h-dvh flex items-center justify-center px-4">
       <div className="flex flex-col items-center gap-4">
         <div className="h-10 w-10 rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] animate-pulse" />
         <p className="font-display text-sm font-medium text-[var(--text-secondary)]">
-          Preparando Creative Life...
+          {label}
         </p>
       </div>
     </div>
   );
 }
 
+type PublicView = "landing" | "login" | "signup";
+
 function CreativeLifeShell() {
+  const { user, isAuthLoading, isSupabaseEnabled } = useAuth();
   const { state, isHydrated, activeModule } = useCreativeLife();
+  const [publicView, setPublicView] = useState<PublicView>("landing");
+
+  if (isSupabaseEnabled && isAuthLoading) {
+    return <HydrationSkeleton label="Verificando sessão..." />;
+  }
+
+  if (isSupabaseEnabled && !user) {
+    if (publicView === "landing") {
+      return <LandingPage onOpenAuth={(mode) => setPublicView(mode)} />;
+    }
+    return (
+      <AuthScreen
+        key={publicView}
+        initialMode={publicView}
+        onBackToLanding={() => setPublicView("landing")}
+      />
+    );
+  }
 
   if (!isHydrated) {
-    return <HydrationSkeleton />;
+    return (
+      <HydrationSkeleton
+        label={
+          isSupabaseEnabled
+            ? "Sincronizando Creative Life..."
+            : "Preparando Creative Life..."
+        }
+      />
+    );
   }
 
   if (!state.profile.onboardingCompleted) {
@@ -137,6 +174,7 @@ function CreativeLifeShell() {
 
       <MobileDock />
       <SettingsModal />
+      <AccountSecurityModal />
     </div>
   );
 }
@@ -145,12 +183,14 @@ export function CreativeLifeApp() {
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
-        <CreativeLifeProvider>
-          <div className="relative min-h-dvh text-[var(--text-primary)]">
-            <AtmosphericBackdrop />
-            <CreativeLifeShell />
-          </div>
-        </CreativeLifeProvider>
+        <AuthProvider>
+          <CreativeLifeProvider>
+            <div className="relative min-h-dvh text-[var(--text-primary)]">
+              <AtmosphericBackdrop />
+              <CreativeLifeShell />
+            </div>
+          </CreativeLifeProvider>
+        </AuthProvider>
       </ThemeProvider>
     </MotionConfig>
   );

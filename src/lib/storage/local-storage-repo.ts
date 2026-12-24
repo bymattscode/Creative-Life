@@ -1,3 +1,4 @@
+import { sanitizeNoteHtml } from "@/lib/note-format";
 import {
   createDemoState,
   createEmptyState,
@@ -5,14 +6,34 @@ import {
   SCHEMA_VERSION,
 } from "./demo-data";
 import type { CreativeLifeRepository } from "./repository";
-import type {
-  AppState,
-  ContentFormat,
-  ContentItem,
-  SocialPlatform,
+import {
+  MODULE_METADATA,
+  type AppState,
+  type BookItem,
+  type BookQuote,
+  type ContentFormat,
+  type ContentItem,
+  type Goal2027,
+  type HabitDefinition,
+  type HabitLogMap,
+  type ModuleId,
+  type NoteItem,
+  type RoutineBlock,
+  type SocialPlatform,
+  type TaskCategoryItem,
+  type TaskItem,
+  type UserProfile,
 } from "./types";
 
-const STORAGE_KEY = "creative-life:v1";
+export const DEFAULT_STORAGE_KEY = "creative-life:v1";
+
+export function getUserStorageKey(userId: string): string {
+  return `${DEFAULT_STORAGE_KEY}:user:${userId}`;
+}
+
+const VALID_MODULES = new Set<ModuleId>(
+  Object.keys(MODULE_METADATA) as ModuleId[]
+);
 
 const VALID_PLATFORMS = new Set<SocialPlatform>([
   "instagram",
@@ -36,23 +57,31 @@ const VALID_FORMATS = new Set<ContentFormat>([
   "live",
 ]);
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 function isBrowser(): boolean {
   return (
     typeof window !== "undefined" && typeof window.localStorage !== "undefined"
   );
 }
 
-function isValidAppState(candidate: unknown): candidate is Partial<AppState> {
-  if (!candidate || typeof candidate !== "object") return false;
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+export function isValidAppState(candidate: unknown): candidate is Partial<AppState> {
+  if (!isPlainRecord(candidate)) {
+    return false;
+  }
   const obj = candidate as Partial<AppState>;
   return (
     typeof obj.schemaVersion === "number" &&
-    !!obj.profile &&
+    isPlainRecord(obj.profile) &&
     typeof obj.profile.waterGoalMl === "number" &&
     Array.isArray(obj.profile.enabledModules) &&
     Array.isArray(obj.tasks) &&
     Array.isArray(obj.habits) &&
-    typeof obj.habitLogs === "object" &&
+    isPlainRecord(obj.habitLogs) &&
     Array.isArray(obj.goals) &&
     Array.isArray(obj.books) &&
     Array.isArray(obj.notes) &&
@@ -63,7 +92,10 @@ function isValidAppState(candidate: unknown): candidate is Partial<AppState> {
 function migrateContentFormat(rawFormat: unknown): ContentFormat {
   if (rawFormat === "carrossel") return "carousel";
   if (rawFormat === "post") return "single-post";
-  if (typeof rawFormat === "string" && VALID_FORMATS.has(rawFormat as ContentFormat)) {
+  if (
+    typeof rawFormat === "string" &&
+    VALID_FORMATS.has(rawFormat as ContentFormat)
+  ) {
     return rawFormat as ContentFormat;
   }
   return "reels";
@@ -79,40 +111,91 @@ function migrateContentPlatform(rawPlatform: unknown): SocialPlatform {
   return "instagram";
 }
 
-function migrateState(raw: Partial<AppState>): AppState {
-  const fallback = createEmptyState();
-  const rawProfile = raw.profile ?? fallback.profile;
-  const rawContent = Array.isArray(raw.contentItems) ? raw.contentItems : [];
+function sanitizeHabitLogs(raw: unknown): HabitLogMap {
+  if (!isPlainRecord(raw)) return {};
+  const safeLogs: HabitLogMap = {};
+  for (const [dateKey, dayEntry] of Object.entries(raw)) {
+    if (FORBIDDEN_KEYS.has(dateKey) || !isPlainRecord(dayEntry)) continue;
+    const safeDay: Record<string, number> = {};
+    for (const [habitId, value] of Object.entries(dayEntry)) {
+      if (FORBIDDEN_KEYS.has(habitId)) continue;
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+        safeDay[habitId] = value;
+      }
+    }
+    safeLogs[dateKey] = safeDay;
+  }
+  return safeLogs;
+}
 
-  const migratedContent: ContentItem[] = rawContent.map((item) => {
-    const legacy = item as unknown as Record<string, unknown>;
+export function migrateState(raw: Partial<AppState>): AppState {
+  const fallback = createEmptyState();
+  const rawProfile = isPlainRecord(raw.profile)
+    ? (raw.profile as Partial<UserProfile>)
+    : null;
+
+  const rawContent = Array.isArray(raw.contentItems)
+    ? raw.contentItems.filter(isPlainRecord)
+    : [];
+
+  const migratedContent: ContentItem[] = rawContent.map((entry) => {
+    const item = entry as unknown as ContentItem;
     return {
       ...item,
-      platform: migrateContentPlatform(legacy.platform),
-      format: migrateContentFormat(legacy.format),
-      checklist: Array.isArray(item.checklist) ? item.checklist : [],
+      platform: migrateContentPlatform(entry.platform),
+      format: migrateContentFormat(entry.format),
+      checklist: Array.isArray(entry.checklist)
+        ? entry.checklist.filter(isPlainRecord) as unknown as ContentItem["checklist"]
+        : [],
     };
   });
 
-  const migratedTasks = (Array.isArray(raw.tasks) ? raw.tasks : []).map((t) => ({
-    ...t,
-    checklist: Array.isArray(t.checklist) ? t.checklist : [],
-    recurrence: t.recurrence ?? { type: "none" as const },
-    completedDates: Array.isArray(t.completedDates) ? t.completedDates : [],
-  }));
+  const migratedTasks: TaskItem[] = (
+    Array.isArray(raw.tasks) ? raw.tasks.filter(isPlainRecord) : []
+  ).map((entry) => {
+    const task = entry as unknown as TaskItem;
+    return {
+      ...task,
+      checklist: Array.isArray(entry.checklist)
+        ? (entry.checklist.filter(isPlainRecord) as unknown as NonNullable<
+            TaskItem["checklist"]
+          >)
+        : [],
+      recurrence: isPlainRecord(entry.recurrence)
+        ? (entry.recurrence as unknown as NonNullable<TaskItem["recurrence"]>)
+        : { type: "none" as const },
+      completedDates: Array.isArray(entry.completedDates)
+        ? entry.completedDates.filter(
+            (d): d is string => typeof d === "string"
+          )
+        : [],
+    };
+  });
 
-  const migratedCategories =
-    Array.isArray(raw.taskCategories) && raw.taskCategories.length > 0
-      ? raw.taskCategories
+  const rawCategories = Array.isArray(raw.taskCategories)
+    ? (raw.taskCategories.filter(isPlainRecord) as unknown as TaskCategoryItem[])
+    : [];
+  const migratedCategories: TaskCategoryItem[] =
+    rawCategories.length > 0
+      ? rawCategories
       : DEFAULT_TASK_CATEGORIES.map((c) => ({ ...c }));
 
-  let migratedModules = rawProfile.enabledModules.includes("overview")
-    ? [...rawProfile.enabledModules]
-    : (["overview", ...rawProfile.enabledModules] as AppState["profile"]["enabledModules"]);
+  const baseEnabledModules: ModuleId[] = Array.isArray(
+    rawProfile?.enabledModules
+  )
+    ? rawProfile.enabledModules.filter(
+        (m): m is ModuleId =>
+          typeof m === "string" && VALID_MODULES.has(m as ModuleId)
+      )
+    : [...fallback.profile.enabledModules];
+
+  let migratedModules: ModuleId[] = baseEnabledModules.includes("overview")
+    ? [...baseEnabledModules]
+    : (["overview", ...baseEnabledModules] as ModuleId[]);
 
   // v1/v2 -> v3 migration: split Leituras & Notas into independent tabs seamlessly
   if (
-    (raw.schemaVersion ?? 1) < 3 &&
+    (typeof raw.schemaVersion === "number" ? raw.schemaVersion : 1) < 3 &&
     migratedModules.includes("reading") &&
     !migratedModules.includes("notes")
   ) {
@@ -124,80 +207,163 @@ function migrateState(raw: Partial<AppState>): AppState {
     ];
   }
 
-  const migratedNotes = (Array.isArray(raw.notes) ? raw.notes : []).map(
-    (n) => ({
-      ...n,
-      tags: Array.isArray(n.tags) ? n.tags : [],
-      checklist: Array.isArray(n.checklist) ? n.checklist : [],
-      pinned: Boolean(n.pinned),
-      contentHtml: typeof n.contentHtml === "string" ? n.contentHtml : undefined,
-    })
-  );
+  migratedModules = Array.from(new Set(migratedModules));
+
+  const migratedNotes: NoteItem[] = (
+    Array.isArray(raw.notes) ? raw.notes.filter(isPlainRecord) : []
+  ).map((entry) => {
+    const note = entry as unknown as NoteItem;
+    return {
+      ...note,
+      tags: Array.isArray(entry.tags)
+        ? entry.tags.filter((tag): tag is string => typeof tag === "string")
+        : [],
+      checklist: Array.isArray(entry.checklist)
+        ? (entry.checklist.filter(
+            isPlainRecord
+          ) as unknown as NoteItem["checklist"])
+        : [],
+      pinned: Boolean(entry.pinned),
+      contentHtml:
+        typeof entry.contentHtml === "string"
+          ? sanitizeNoteHtml(entry.contentHtml)
+          : undefined,
+    };
+  });
+
+  const safeWaterGoal =
+    typeof rawProfile?.waterGoalMl === "number" &&
+    Number.isFinite(rawProfile.waterGoalMl) &&
+    rawProfile.waterGoalMl > 0
+      ? rawProfile.waterGoalMl
+      : fallback.profile.waterGoalMl;
+
+  const safeBooksGoal =
+    typeof rawProfile?.yearlyBooksGoal === "number" &&
+    Number.isFinite(rawProfile.yearlyBooksGoal) &&
+    rawProfile.yearlyBooksGoal > 0
+      ? rawProfile.yearlyBooksGoal
+      : fallback.profile.yearlyBooksGoal;
+
+  const profile: UserProfile = {
+    name:
+      typeof rawProfile?.name === "string"
+        ? rawProfile.name
+        : fallback.profile.name,
+    waterGoalMl: safeWaterGoal,
+    onboardingCompleted: Boolean(rawProfile?.onboardingCompleted),
+    enabledModules: migratedModules,
+    yearlyBooksGoal: safeBooksGoal,
+    createdAt:
+      typeof rawProfile?.createdAt === "string"
+        ? rawProfile.createdAt
+        : fallback.profile.createdAt,
+  };
+
+  const migratedHabits: HabitDefinition[] = Array.isArray(raw.habits)
+    ? (raw.habits.filter(isPlainRecord) as unknown as HabitDefinition[])
+    : fallback.habits;
+
+  const migratedGoals: Goal2027[] = Array.isArray(raw.goals)
+    ? (raw.goals.filter(isPlainRecord) as unknown as Goal2027[])
+    : [];
+
+  const migratedBooks: BookItem[] = Array.isArray(raw.books)
+    ? (raw.books.filter(isPlainRecord) as unknown as BookItem[])
+    : [];
+
+  const migratedRoutineBlocks: RoutineBlock[] = Array.isArray(raw.routineBlocks)
+    ? (raw.routineBlocks.filter(isPlainRecord) as unknown as RoutineBlock[])
+    : fallback.routineBlocks;
+
+  const migratedQuotes: BookQuote[] = Array.isArray(raw.quotes)
+    ? (raw.quotes.filter(isPlainRecord) as unknown as BookQuote[])
+    : [];
 
   return {
-    ...fallback,
-    ...raw,
     schemaVersion: SCHEMA_VERSION,
-    profile: {
-      ...fallback.profile,
-      ...rawProfile,
-      enabledModules: migratedModules,
-    },
+    profile,
     taskCategories: migratedCategories,
     tasks: migratedTasks,
-    routineBlocks: Array.isArray(raw.routineBlocks)
-      ? raw.routineBlocks
-      : fallback.routineBlocks,
-    quotes: Array.isArray(raw.quotes) ? raw.quotes : [],
+    routineBlocks: migratedRoutineBlocks,
+    habits: migratedHabits,
+    habitLogs: sanitizeHabitLogs(raw.habitLogs),
+    goals: migratedGoals,
+    books: migratedBooks,
+    quotes: migratedQuotes,
     notes: migratedNotes,
     contentItems: migratedContent,
   };
 }
 
+export function loadStateForKey(
+  namespaceKey: string = DEFAULT_STORAGE_KEY
+): AppState | null {
+  if (!isBrowser()) return null;
+  try {
+    const raw = window.localStorage.getItem(namespaceKey);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidAppState(parsed)) return null;
+    return migrateState(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function saveStateForKey(
+  state: AppState,
+  namespaceKey: string = DEFAULT_STORAGE_KEY
+): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(namespaceKey, JSON.stringify(state));
+  } catch {
+    // Ignore quota errors cleanly without crashing UI
+  }
+}
+
+export function clearStateForKey(
+  namespaceKey: string = DEFAULT_STORAGE_KEY
+): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(namespaceKey);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasSavedLocalState(
+  namespaceKey: string = DEFAULT_STORAGE_KEY
+): boolean {
+  return loadStateForKey(namespaceKey) !== null;
+}
+
 export class LocalStorageRepository implements CreativeLifeRepository {
   private readonly key: string;
 
-  constructor(key: string = STORAGE_KEY) {
+  constructor(key: string = DEFAULT_STORAGE_KEY) {
     this.key = key;
   }
 
   async loadState(): Promise<AppState | null> {
-    if (!isBrowser()) return null;
-    try {
-      const raw = window.localStorage.getItem(this.key);
-      if (!raw) return null;
-      const parsed: unknown = JSON.parse(raw);
-      if (!isValidAppState(parsed)) return null;
-      return migrateState(parsed);
-    } catch {
-      return null;
-    }
+    return loadStateForKey(this.key);
   }
 
   async saveState(state: AppState): Promise<void> {
-    if (!isBrowser()) return;
-    try {
-      window.localStorage.setItem(this.key, JSON.stringify(state));
-    } catch {
-      // Ignore quota errors cleanly without crashing UI
-    }
+    saveStateForKey(state, this.key);
   }
 
   async resetState(): Promise<AppState> {
     const empty = createEmptyState();
-    if (isBrowser()) {
-      try {
-        window.localStorage.removeItem(this.key);
-      } catch {
-        // Ignore storage errors
-      }
-    }
+    clearStateForKey(this.key);
     return empty;
   }
 
   async loadDemoState(referenceDate?: Date): Promise<AppState> {
     const demo = createDemoState(referenceDate ?? new Date());
-    await this.saveState(demo);
+    saveStateForKey(demo, this.key);
     return demo;
   }
 
@@ -211,7 +377,7 @@ export class LocalStorageRepository implements CreativeLifeRepository {
       throw new Error("Arquivo JSON inválido para o Creative Life.");
     }
     const normalized = migrateState(parsed);
-    await this.saveState(normalized);
+    saveStateForKey(normalized, this.key);
     return normalized;
   }
 }

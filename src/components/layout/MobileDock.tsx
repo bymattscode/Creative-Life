@@ -17,7 +17,7 @@ const MODULE_ORDER: ModuleId[] = [
 ];
 
 export function MobileDock() {
-  const { state, activeModule, setActiveModule } = useCreativeLife();
+  const { state, isSandbox, activeModule, setActiveModule } = useCreativeLife();
 
   const visibleModules = MODULE_ORDER.filter(
     (id) => id === "overview" || state.profile.enabledModules.includes(id)
@@ -26,7 +26,11 @@ export function MobileDock() {
   return (
     <nav
       aria-label="Navegação inferior"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 pointer-events-none px-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className={
+        isSandbox
+          ? "lg:hidden sticky bottom-2 z-20 pointer-events-none px-2 pb-2 mt-4"
+          : "lg:hidden fixed bottom-0 inset-x-0 z-40 pointer-events-none px-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      }
     >
       <div className="pointer-events-auto mx-auto max-w-lg rounded-2xl bg-[var(--surface-glass-strong)] backdrop-blur-2xl border border-[var(--border-glass)] shadow-[inset_0_1px_0_var(--border-rim-top),var(--shadow-nav)] p-1">
         <div
@@ -54,7 +58,9 @@ export function MobileDock() {
               >
                 {isActive && (
                   <motion.span
-                    layoutId="mobileNavPill"
+                    layoutId={
+                      isSandbox ? "sandboxMobileNavPill" : "mobileNavPill"
+                    }
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
                     className="absolute inset-0 rounded-xl bg-[#B8FF00] lime-glow"
                   />
