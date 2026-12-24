@@ -122,7 +122,7 @@ function SandboxWorkspaceShell({
       className={
         isFullscreen
           ? "fixed inset-0 z-[45] flex flex-col bg-[var(--bg-canvas)] text-left"
-          : "mt-10 sm:mt-12 w-full rounded-2xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/85 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col h-[580px] sm:h-[680px] text-left"
+          : "w-full rounded-2xl sm:rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/85 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col h-[580px] sm:h-[680px] text-left"
       }
       role={isFullscreen ? "dialog" : "region"}
       aria-modal={isFullscreen ? "true" : undefined}

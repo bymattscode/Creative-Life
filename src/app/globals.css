@@ -377,6 +377,58 @@ body {
   background-color: var(--accent-purple);
 }
 
+/* GPU-composited silk wave drift and seamless infinite marquee */
+@keyframes cl-silk-drift-a {
+  0%,
+  100% {
+    transform: translate3d(-4%, -3%, 0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.07) rotate(6deg);
+  }
+}
+
+@keyframes cl-silk-drift-b {
+  0%,
+  100% {
+    transform: translate3d(4%, 3%, 0) scale(1.04) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(0.97) rotate(-7deg);
+  }
+}
+
+@keyframes cl-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.cl-silk-layer-a {
+  will-change: transform;
+  animation: cl-silk-drift-a 18s ease-in-out infinite;
+}
+
+.cl-silk-layer-b {
+  will-change: transform;
+  animation: cl-silk-drift-b 24s ease-in-out infinite;
+}
+
+.cl-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: cl-marquee 30s linear infinite;
+}
+
+.cl-marquee:hover .cl-marquee-track,
+.cl-marquee:focus-within .cl-marquee-track {
+  animation-play-state: paused;
+}
+
 /* Refined keyboard focus ring (subtle ring-1, never thick neon border) */
 :focus-visible {
   outline: 1.5px solid var(--focus-ring);
@@ -387,6 +439,12 @@ body {
   html,
   body {
     scroll-behavior: auto;
+  }
+
+  .cl-silk-layer-a,
+  .cl-silk-layer-b,
+  .cl-marquee-track {
+    animation: none !important;
   }
 
   *,
