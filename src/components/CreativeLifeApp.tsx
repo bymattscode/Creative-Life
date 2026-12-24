@@ -81,41 +81,65 @@ function HydrationSkeleton({
   label?: string;
 }) {
   return (
-    <div
+    <motion.div
       role="status"
       aria-live="polite"
-      className="min-h-dvh flex items-center justify-center px-4"
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-transparent px-4 pointer-events-none"
     >
-      <div className="flex flex-col items-center gap-3.5">
-        <div className="relative flex h-16 w-16 items-center justify-center">
-          {/* Soft ambient lime halo tuned for both Dark and Light canvases */}
-          <span
+      <div className="flex flex-col items-center gap-4">
+        <div className="relative flex h-[76px] w-[76px] items-center justify-center rounded-full border border-black/[0.08] dark:border-white/10">
+          {/* Sleek rotating SVG neon-lime orbital progress arc */}
+          <svg
+            viewBox="0 0 76 76"
+            fill="none"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-1.5 rounded-full bg-[#84CC16]/30 dark:bg-[#B8FF00]/28 blur-xl"
-          />
-          {/* Subtle expanding neon-lime pulse ring */}
-          <span
-            aria-hidden="true"
-            className="cl-rocket-ring pointer-events-none absolute inset-1.5 rounded-full border border-[#65A30D]/45 dark:border-[#B8FF00]/45"
-          />
-          {/* Transparent neon-lime rocket in diagonal takeoff float */}
-          <span className="cl-rocket-float relative z-10 flex items-center justify-center">
+            className="cl-orbit-arc pointer-events-none absolute -inset-px h-[76px] w-[76px]"
+          >
+            <circle
+              cx="38"
+              cy="38"
+              r="37"
+              stroke="var(--accent-lime-fill)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeDasharray="58 175"
+            />
+          </svg>
+
+          {/* Transparent official rocket held completely static at center */}
+          <span className="relative z-10 flex items-center justify-center">
             <Image
               src="/logo-icon.png"
               alt=""
-              width={40}
-              height={40}
+              width={36}
+              height={36}
               priority
-              className="h-10 w-10 object-contain drop-shadow-[0_2px_10px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_12px_rgba(184,255,0,0.26)]"
+              className="h-9 w-9 object-contain drop-shadow-[0_1px_6px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_10px_rgba(184,255,0,0.28)]"
             />
           </span>
         </div>
 
-        <p className="font-display text-xs font-medium tracking-wide text-[var(--text-secondary)]">
-          {label}
-        </p>
+        <div className="flex flex-col items-center gap-1.5 text-center">
+          <span className="font-display text-sm font-bold leading-none tracking-tight text-[var(--text-primary)]">
+            Creative{" "}
+            <span className="text-[var(--accent-lime-text)]">Life</span>
+          </span>
+          <p className="text-xs text-[var(--text-secondary)]">{label}</p>
+        </div>
+
+        {/* Continuous thin neon-lime micro progress bar */}
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-36 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.08]"
+        >
+          <div className="cl-loader-sweep h-full w-14 rounded-full bg-[var(--accent-lime-fill)]" />
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -126,42 +150,18 @@ function CreativeLifeShell() {
   const { state, isHydrated, activeModule } = useCreativeLife();
   const [publicView, setPublicView] = useState<PublicView>("landing");
 
-  if (isSupabaseEnabled && isAuthLoading) {
-    return <HydrationSkeleton label="Verificando sessão..." />;
-  }
+  const isCheckingSession = isSupabaseEnabled && isAuthLoading;
+  const isPublicUnauthenticated =
+    isSupabaseEnabled && !isAuthLoading && !user;
+  const isHydratingWorkspace =
+    !isCheckingSession && !isPublicUnauthenticated && !isHydrated;
+  const isLoading = isCheckingSession || isHydratingWorkspace;
 
-  if (isSupabaseEnabled && !user) {
-    if (publicView === "landing") {
-      return <LandingPage onOpenAuth={(mode) => setPublicView(mode)} />;
-    }
-    return (
-      <AuthScreen
-        key={publicView}
-        initialMode={publicView}
-        onBackToLanding={() => setPublicView("landing")}
-      />
-    );
-  }
-
-  if (!isHydrated) {
-    return (
-      <HydrationSkeleton
-        label={
-          isSupabaseEnabled
-            ? "Sincronizando Creative Life..."
-            : "Preparando Creative Life..."
-        }
-      />
-    );
-  }
-
-  if (!state.profile.onboardingCompleted) {
-    return (
-      <main className="relative z-10">
-        <OnboardingFlow />
-      </main>
-    );
-  }
+  const loadingLabel = isCheckingSession
+    ? "Verificando sessão..."
+    : isSupabaseEnabled
+      ? "Sincronizando Creative Life..."
+      : "Preparando Creative Life...";
 
   const renderActiveModule = () => {
     switch (activeModule) {
@@ -182,28 +182,71 @@ function CreativeLifeShell() {
     }
   };
 
+  const renderReadyContent = () => {
+    if (isPublicUnauthenticated) {
+      if (publicView === "landing") {
+        return <LandingPage onOpenAuth={(mode) => setPublicView(mode)} />;
+      }
+      return (
+        <AuthScreen
+          key={publicView}
+          initialMode={publicView}
+          onBackToLanding={() => setPublicView("landing")}
+        />
+      );
+    }
+
+    if (!state.profile.onboardingCompleted) {
+      return (
+        <main className="relative z-10">
+          <OnboardingFlow />
+        </main>
+      );
+    }
+
+    return (
+      <div className="relative z-10 min-h-dvh flex flex-col">
+        <TopNav />
+
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-32 lg:pb-16">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeModule}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {renderActiveModule()}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        <MobileDock />
+        <SettingsModal />
+        <AccountSecurityModal />
+      </div>
+    );
+  };
+
   return (
-    <div className="relative z-10 min-h-dvh flex flex-col">
-      <TopNav />
+    <>
+      {!isLoading && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.25, ease: "easeOut" }}
+        >
+          {renderReadyContent()}
+        </motion.div>
+      )}
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-32 lg:pb-16">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeModule}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {renderActiveModule()}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-
-      <MobileDock />
-      <SettingsModal />
-      <AccountSecurityModal />
-    </div>
+      <AnimatePresence>
+        {isLoading && (
+          <HydrationSkeleton key="session-loader" label={loadingLabel} />
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 

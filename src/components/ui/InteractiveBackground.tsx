@@ -116,7 +116,7 @@ export function InteractiveBackground() {
         return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
       }
 
-      // Dark mode: discreet cool-slate -> purple (#7C3AED) outer wave -> neon-lime (#B8FF00) core
+      // Dark mode: discreet cool-slate -> deep purple (#7C3AED) -> soft lavender (#A78BFA) core
       if (energy <= 0.01) {
         return "rgba(226, 232, 240, 0.135)";
       }
@@ -125,14 +125,14 @@ export function InteractiveBackground() {
         const r = Math.round(lerp(226, 124, t));
         const g = Math.round(lerp(232, 58, t));
         const b = Math.round(lerp(240, 237, t));
-        const a = lerp(0.135, 0.44, t);
+        const a = lerp(0.135, 0.42, t);
         return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
       }
       const t = (energy - 0.55) / 0.45;
-      const r = Math.round(lerp(124, 184, t));
-      const g = Math.round(lerp(58, 255, t));
-      const b = Math.round(lerp(237, 0, t));
-      const a = lerp(0.44, 0.62, t);
+      const r = Math.round(lerp(124, 167, t));
+      const g = Math.round(lerp(58, 139, t));
+      const b = Math.round(lerp(237, 250, t));
+      const a = lerp(0.42, 0.58, t);
       return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
     };
 

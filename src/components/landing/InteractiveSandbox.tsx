@@ -232,28 +232,36 @@ function SandboxWorkspaceShell({
             aria-live="polite"
             className="flex-1 flex items-center justify-center p-8"
           >
-            <div className="flex flex-col items-center gap-3">
-              <div className="relative flex h-14 w-14 items-center justify-center">
-                <span
+            <div className="flex flex-col items-center gap-3.5">
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/10">
+                <svg
+                  viewBox="0 0 64 64"
+                  fill="none"
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-1.5 rounded-full bg-[#84CC16]/30 dark:bg-[#B8FF00]/28 blur-xl"
-                />
-                <span
-                  aria-hidden="true"
-                  className="cl-rocket-ring pointer-events-none absolute inset-1.5 rounded-full border border-[#65A30D]/45 dark:border-[#B8FF00]/45"
-                />
-                <span className="cl-rocket-float relative z-10 flex items-center justify-center">
+                  className="cl-orbit-arc pointer-events-none absolute -inset-px h-16 w-16"
+                >
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="31"
+                    stroke="var(--accent-lime-fill)"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeDasharray="48 148"
+                  />
+                </svg>
+                <span className="relative z-10 flex items-center justify-center">
                   <Image
                     src="/logo-icon.png"
                     alt=""
-                    width={36}
-                    height={36}
+                    width={32}
+                    height={32}
                     priority
-                    className="h-9 w-9 object-contain drop-shadow-[0_2px_10px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_12px_rgba(184,255,0,0.26)]"
+                    className="h-8 w-8 object-contain drop-shadow-[0_1px_6px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_10px_rgba(184,255,0,0.28)]"
                   />
                 </span>
               </div>
-              <p className="font-display text-xs font-medium tracking-wide text-[var(--text-secondary)]">
+              <p className="text-xs text-[var(--text-secondary)]">
                 Carregando simulador interativo...
               </p>
             </div>

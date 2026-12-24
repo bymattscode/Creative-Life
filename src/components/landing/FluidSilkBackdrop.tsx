@@ -35,13 +35,13 @@ export function FluidSilkBackdrop({
         }}
       />
 
-      {/* Counter-drifting silk reflection with whisper-subtle neon-lime sheen */}
+      {/* Counter-drifting silk reflection in deep purple and neutral slate */}
       <div
         className="cl-silk-layer-b absolute -inset-[18%] rounded-[48%]"
         style={{
           background: isLight
-            ? "radial-gradient(42% 36% at 76% 24%, rgba(132, 204, 22, 0.16) 0%, rgba(184, 255, 0, 0.06) 45%, transparent 72%), radial-gradient(48% 42% at 32% 78%, rgba(148, 163, 184, 0.16) 0%, transparent 70%)"
-            : "radial-gradient(42% 36% at 76% 22%, rgba(184, 255, 0, 0.09) 0%, rgba(124, 58, 237, 0.12) 44%, transparent 72%), radial-gradient(50% 44% at 30% 80%, rgba(76, 29, 149, 0.32) 0%, transparent 72%)",
+            ? "radial-gradient(44% 38% at 76% 24%, rgba(124, 58, 237, 0.14) 0%, rgba(148, 163, 184, 0.1) 46%, transparent 72%), radial-gradient(48% 42% at 32% 78%, rgba(148, 163, 184, 0.16) 0%, transparent 70%)"
+            : "radial-gradient(44% 38% at 76% 22%, rgba(124, 58, 237, 0.2) 0%, rgba(76, 29, 149, 0.14) 46%, transparent 72%), radial-gradient(50% 44% at 30% 80%, rgba(76, 29, 149, 0.3) 0%, transparent 72%)",
           filter: "blur(46px)",
         }}
       />
@@ -60,7 +60,7 @@ export function FluidSilkBackdrop({
         />
         <path
           d="M-60 410 C 180 260, 370 460, 600 280 C 700 200, 770 220, 850 170"
-          stroke={isLight ? "rgba(101, 163, 13, 0.14)" : "rgba(184, 255, 0, 0.1)"}
+          stroke={isLight ? "rgba(100, 116, 139, 0.12)" : "rgba(124, 58, 237, 0.14)"}
           strokeWidth="1"
         />
         <path

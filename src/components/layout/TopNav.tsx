@@ -200,13 +200,13 @@ export function TopNav() {
           <div
             className={`${
               isHidden ? "pointer-events-none" : "pointer-events-auto"
-            } relative overflow-visible w-full h-[54px] flex items-center justify-between gap-2 sm:gap-3 rounded-full bg-white/65 dark:bg-[#0B0C12]/55 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_28px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_12px_32px_rgba(0,0,0,0.45)] px-3 sm:px-4`}
+            } relative overflow-visible w-full h-[54px] flex items-center justify-between gap-2 sm:gap-3 rounded-full bg-white/65 dark:bg-[#0B0C12]/55 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_28px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_12px_32px_rgba(0,0,0,0.45)] pl-4 pr-2.5 sm:pl-5 sm:pr-2.5`}
           >
           {/* Left: Brand */}
           <button
             type="button"
             onClick={() => setActiveModule("overview")}
-            className="shrink-0 rounded-full pr-1 cursor-pointer"
+            className="shrink-0 inline-flex items-center rounded-full pr-1 cursor-pointer"
             aria-label="Ir para o painel inicial Creative Life"
           >
             <BrandLogo />

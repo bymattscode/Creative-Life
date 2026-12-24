@@ -46,11 +46,11 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       {/* Floating Translucent Navbar */}
       <header className="fixed top-0 inset-x-0 z-40 pointer-events-none px-4 sm:px-6 pt-3 sm:pt-4">
         <div className="mx-auto w-full max-w-6xl">
-          <div className="pointer-events-auto w-full h-[54px] flex items-center justify-between gap-2 sm:gap-3 rounded-full bg-white/75 dark:bg-[#0B0B10]/72 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.1] px-3 sm:px-4">
+          <div className="pointer-events-auto w-full h-[54px] flex items-center justify-between gap-2 sm:gap-3 rounded-full bg-white/75 dark:bg-[#0B0B10]/72 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.1] pl-4 pr-2.5 sm:pl-5 sm:pr-2.5">
             <a
               href="#"
               aria-label="Creative Life início"
-              className="shrink-0 rounded-full"
+              className="shrink-0 inline-flex items-center rounded-full"
             >
               <BrandLogo />
             </a>

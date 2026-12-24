@@ -407,28 +407,21 @@ body {
   }
 }
 
-@keyframes cl-rocket-takeoff {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
+@keyframes cl-orbit-spin {
+  0% {
+    transform: rotate(0deg);
   }
-  50% {
-    transform: translate3d(4px, -5px, 0);
+  100% {
+    transform: rotate(360deg);
   }
 }
 
-@keyframes cl-rocket-halo {
+@keyframes cl-loader-sweep {
   0% {
-    transform: scale(0.84);
-    opacity: 0.55;
-  }
-  70% {
-    transform: scale(1.3);
-    opacity: 0;
+    transform: translate3d(-110%, 0, 0);
   }
   100% {
-    transform: scale(1.3);
-    opacity: 0;
+    transform: translate3d(260%, 0, 0);
   }
 }
 
@@ -442,14 +435,14 @@ body {
   animation: cl-silk-drift-b 24s ease-in-out infinite;
 }
 
-.cl-rocket-float {
+.cl-orbit-arc {
   will-change: transform;
-  animation: cl-rocket-takeoff 2.4s ease-in-out infinite;
+  animation: cl-orbit-spin 1.65s linear infinite;
 }
 
-.cl-rocket-ring {
-  will-change: transform, opacity;
-  animation: cl-rocket-halo 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+.cl-loader-sweep {
+  will-change: transform;
+  animation: cl-loader-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .cl-marquee-track {
@@ -479,8 +472,8 @@ body {
   .cl-silk-layer-a,
   .cl-silk-layer-b,
   .cl-marquee-track,
-  .cl-rocket-float,
-  .cl-rocket-ring {
+  .cl-orbit-arc,
+  .cl-loader-sweep {
     animation: none !important;
   }
 
