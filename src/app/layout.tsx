@@ -22,6 +22,14 @@ const SITE_URL = "https://creativelife.vercel.app";
 const SITE_TITLE = "Creative Life — Onde sua rotina vira criação";
 const SITE_DESCRIPTION =
   "Agenda, mapa anual de hábitos, metas, leituras, notas limpas e estúdio de conteúdo em uma interface minimalista sincronizada na nuvem.";
+const OG_IMAGES = [
+  {
+    url: "/og-preview-v2.png",
+    width: 1200,
+    height: 630,
+    alt: "Painel do aplicativo Creative Life",
+  },
+];
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -38,11 +46,13 @@ export const metadata: Metadata = {
     siteName: "Creative Life",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    images: OG_IMAGES,
   },
   twitter: {
     card: "summary_large_image",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
+    images: OG_IMAGES,
   },
   robots: {
     index: true,
