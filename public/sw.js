@@ -1,4 +1,4 @@
-const CACHE_NAME = "creative-life-static-v1";
+const CACHE_NAME = "creative-life-static-v2";
 
 const STATIC_ASSET_EXACT = new Set([
   "/logo-icon.png",
