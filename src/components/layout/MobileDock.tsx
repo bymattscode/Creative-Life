@@ -29,7 +29,7 @@ export function MobileDock() {
       className={
         isSandbox
           ? "lg:hidden sticky bottom-2 z-20 pointer-events-none px-2 pb-2 mt-4"
-          : "lg:hidden fixed bottom-0 inset-x-0 z-40 pointer-events-none px-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          : "lg:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] inset-x-0 z-40 pointer-events-none px-1.5"
       }
     >
       <div className="pointer-events-auto mx-auto max-w-lg rounded-2xl bg-[var(--surface-glass-strong)] backdrop-blur-2xl border border-[var(--border-glass)] shadow-[inset_0_1px_0_var(--border-rim-top),var(--shadow-nav)] p-1">

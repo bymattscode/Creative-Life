@@ -5,12 +5,13 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Creative Life",
     short_name: "Creative Life",
     description:
-      "Sistema operacional pessoal para rotina semanal, hábitos, metas 2027, leituras, notas e criação de conteúdo.",
+      "Rotina, hábitos, metas, leituras, notas e estúdio de conteúdo em uma interface minimalista sincronizada na nuvem.",
     start_url: "/",
+    scope: "/",
     display: "standalone",
+    orientation: "portrait",
     background_color: "#050507",
     theme_color: "#050507",
-    orientation: "portrait-primary",
     lang: "pt-BR",
     categories: ["productivity", "lifestyle"],
     icons: [

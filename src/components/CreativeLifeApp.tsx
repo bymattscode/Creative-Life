@@ -208,7 +208,7 @@ function CreativeLifeShell() {
       <div className="relative z-10 min-h-dvh flex flex-col">
         <TopNav />
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-32 lg:pb-16">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(5.75rem+env(safe-area-inset-top))] sm:pt-[calc(6.75rem+env(safe-area-inset-top))] pb-[calc(8rem+env(safe-area-inset-bottom))] lg:pb-16">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeModule}

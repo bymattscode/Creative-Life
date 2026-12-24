@@ -92,7 +92,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
       <GlobalScrollProgress />
 
       {/* Floating Translucent Navbar */}
-      <header className="fixed top-0 inset-x-0 z-40 pointer-events-none px-4 sm:px-6 pt-3 sm:pt-4">
+      <header className="fixed top-0 inset-x-0 z-40 pointer-events-none px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-[calc(1rem+env(safe-area-inset-top))]">
         <div className="mx-auto w-full max-w-6xl">
           <div className="pointer-events-auto w-full h-[54px] flex items-center justify-between gap-2 sm:gap-3 rounded-full bg-white/75 dark:bg-[#0B0B10]/72 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.1] px-3 sm:px-4">
             <a
@@ -161,7 +161,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
         {/* Section 1: Hero Cinematográfico with Lateral Split Scroll */}
         <section
           ref={heroRef}
-          className="relative overflow-x-clip pt-24 sm:pt-28 pb-10 sm:pb-14"
+          className="relative overflow-x-clip pt-[calc(6rem+env(safe-area-inset-top))] sm:pt-[calc(7rem+env(safe-area-inset-top))] pb-10 sm:pb-14"
         >
           <FluidSilkBackdrop variant="hero" className="opacity-70" />
 

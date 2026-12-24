@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { PwaRegister } from "@/components/pwa/PwaRegister";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -33,10 +34,7 @@ export const metadata: Metadata = {
     telephone: false,
   },
   icons: {
-    icon: [
-      { url: "/logo-icon.png", type: "image/png", sizes: "128x128" },
-      { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
-    ],
+    icon: [{ url: "/logo-icon.png", type: "image/png", sizes: "128x128" }],
     apple: [
       { url: "/icons/apple-touch-icon.png", type: "image/png", sizes: "180x180" },
     ],
@@ -44,10 +42,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#050507" },
-    { media: "(prefers-color-scheme: light)", color: "#F6F7FB" },
-  ],
+  themeColor: "#050507",
   colorScheme: "dark light",
   width: "device-width",
   initialScale: 1,
@@ -68,6 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full bg-transparent text-[var(--text-primary)] font-sans selection:bg-[#B8FF00] selection:text-[#09090B]">
+        <PwaRegister />
         {children}
       </body>
     </html>

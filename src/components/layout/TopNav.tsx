@@ -11,14 +11,17 @@ import {
   Cloud,
   CloudOff,
   Database,
+  Download,
   FileText,
   Flame,
   LayoutGrid,
   Loader2,
   LogOut,
   Moon,
+  PlusSquare,
   RotateCcw,
   Settings2,
+  Share,
   ShieldCheck,
   Sun,
   Target,
@@ -26,8 +29,10 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { useTheme } from "@/context/ThemeContext";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { MODULE_METADATA, type ModuleId } from "@/lib/storage";
 import { BrandLogo } from "@/components/ui/BrandLogo";
+import { GlassModal } from "@/components/ui/GlassModal";
 
 const MODULE_ORDER: ModuleId[] = [
   "overview",
@@ -80,9 +85,12 @@ export function TopNav() {
   const { user, authDisplayName, authEmail, authAvatarUrl, signOut } =
     useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { canInstall, hasNativePrompt, isIosSafari, promptInstall } =
+    usePwaInstall();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [iosInstallOpen, setIosInstallOpen] = useState(false);
   const [scrollHidden, setScrollHidden] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -90,7 +98,11 @@ export function TopNav() {
 
   const isHidden = isSandbox
     ? false
-    : scrollHidden && !menuOpen && !isSettingsOpen && !isAccountModalOpen;
+    : scrollHidden &&
+      !menuOpen &&
+      !isSettingsOpen &&
+      !isAccountModalOpen &&
+      !iosInstallOpen;
 
   useEffect(() => {
     if (isSandbox) return;
@@ -190,7 +202,7 @@ export function TopNav() {
         className={
           isSandbox
             ? "sticky top-0 z-20 px-3 sm:px-6 pt-3"
-            : `fixed top-0 inset-x-0 z-40 pointer-events-none px-4 sm:px-6 pt-3 sm:pt-4 transition-all duration-300 ease-out ${
+            : `fixed top-0 inset-x-0 z-40 pointer-events-none px-4 sm:px-6 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:pt-[calc(1rem+env(safe-area-inset-top))] transition-all duration-300 ease-out ${
                 isHidden
                   ? "-translate-y-[140%] opacity-0"
                   : "translate-y-0 opacity-100"
@@ -440,6 +452,25 @@ export function TopNav() {
                         <span>Minha conta e segurança</span>
                       </button>
 
+                      {canInstall && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={async () => {
+                            closeMenu();
+                            if (hasNativePrompt) {
+                              await promptInstall();
+                            } else if (isIosSafari) {
+                              setIosInstallOpen(true);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
+                        >
+                          <Download className="h-4 w-4 text-[var(--accent-purple-text)]" />
+                          <span>Instalar aplicativo</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         role="menuitem"
@@ -532,6 +563,55 @@ export function TopNav() {
           </div>
         </div>
       </header>
+
+      {!isSandbox && (
+        <GlassModal
+          open={iosInstallOpen}
+          onClose={() => setIosInstallOpen(false)}
+          title="Instalar no iPhone / iPad"
+          description="Adicione o Creative Life à Tela de Início para abrir em tela cheia."
+          maxWidthClass="max-w-md"
+        >
+          <div className="space-y-3">
+            <div className="flex items-start gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]">
+                <Share className="h-4 w-4" />
+              </span>
+              <div className="text-sm leading-relaxed text-[var(--text-primary)]">
+                <p className="font-display font-semibold">1. Toque em Compartilhar</p>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Toque no ícone Compartilhar na barra inferior do Safari.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
+                <PlusSquare className="h-4 w-4" />
+              </span>
+              <div className="text-sm leading-relaxed text-[var(--text-primary)]">
+                <p className="font-display font-semibold">
+                  2. Adicionar à Tela de Início
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Role o menu, toque em &ldquo;Adicionar à Tela de Início&rdquo;
+                  e confirme tocando em &ldquo;Adicionar&rdquo;.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIosInstallOpen(false)}
+                className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
+              >
+                Entendi
+              </button>
+            </div>
+          </div>
+        </GlassModal>
+      )}
     </>
   );
 }
