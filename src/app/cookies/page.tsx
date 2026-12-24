@@ -31,19 +31,19 @@ export default function CookiesPage() {
         <div className="space-y-2.5">
           {[
             {
-              name: "Sessão Supabase Auth",
+              name: "Sessão de autenticação",
               purpose:
-                "Mantém você autenticado com segurança entre recarregamentos e protege o retorno do login via Google (OAuth PKCE).",
+                "Mantém você conectado com segurança entre recarregamentos e protege o retorno do login via Google.",
             },
             {
-              name: "creative-life:theme",
+              name: "Preferência de tema salva no navegador",
               purpose:
-                "Guarda sua preferência visual entre Modo Escuro e Modo Claro.",
+                "Guarda sua escolha visual entre Modo Escuro e Modo Claro para abrir sempre do seu jeito.",
             },
             {
-              name: "cl_cookie_consent",
+              name: "Registro de consentimento de cookies",
               purpose:
-                "Registra sua escolha no banner de privacidade para não exibir o aviso repetidamente.",
+                "Guarda localmente no seu navegador a sua escolha no aviso de privacidade para não exibi-lo repetidamente.",
             },
             {
               name: "Cache local de workspace e PWA",
@@ -76,11 +76,7 @@ export default function CookiesPage() {
             desativados por padrão
           </strong>
           . Nenhum script de rastreamento ou telemetria de terceiros é carregado
-          sem o seu consentimento explícito registrado em{" "}
-          <code className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-primary)]">
-            cl_cookie_consent
-          </code>
-          .
+          sem o seu consentimento explícito salvo localmente no seu navegador.
         </p>
       </section>
 

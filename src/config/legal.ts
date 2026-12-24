@@ -10,5 +10,5 @@ export const LEGAL_OPERATOR_NAME = "Mateus Santos";
 export const LEGAL_OPERATOR_CITY = "Brasília/DF";
 export const LEGAL_CONTACT_EMAIL =
   process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL?.trim() ||
-  "contato@creativelife.app";
+  "ccreativematthews@gmail.com";
 export const LEGAL_LAST_UPDATED = "24 de dezembro de 2026";

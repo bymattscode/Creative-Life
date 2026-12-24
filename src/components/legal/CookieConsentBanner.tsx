@@ -2,12 +2,17 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Cookie, ShieldCheck } from "lucide-react";
 import { useCookieConsent } from "@/context/CookieConsentContext";
 import { GlassModal } from "@/components/ui/GlassModal";
 
-function CookiePreferencesModalContent() {
+function CookiePreferencesModalContent({
+  isCookiesPage,
+}: {
+  isCookiesPage: boolean;
+}) {
   const {
     hasAnalyticsConsent,
     acceptEssentialOnly,
@@ -29,7 +34,7 @@ function CookiePreferencesModalContent() {
         {/* Strictly Essential (Locked On) */}
         <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
                 Estritamente essenciais
               </p>
@@ -38,73 +43,92 @@ function CookiePreferencesModalContent() {
               </span>
             </div>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              Sessão de autenticação Supabase, tema escuro/claro, cache local do
+              Sessão de autenticação, tema escuro/claro, cache local do
               aplicativo e registro desta preferência de privacidade.
             </p>
           </div>
           <span
             aria-hidden="true"
-            className="mt-0.5 inline-flex h-6 w-11 shrink-0 items-center justify-end rounded-full bg-[var(--accent-lime-fill)] p-0.5 opacity-80"
+            className="mt-0.5 relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-[#B8FF00] bg-[#B8FF00] opacity-80"
           >
-            <span className="h-5 w-5 rounded-full bg-[#09090B]" />
+            <span className="pointer-events-none inline-block h-4 w-4 rounded-full bg-[#09090B] translate-x-[22px]" />
           </span>
         </div>
 
-        {/* Optional Analytics */}
+        {/* Optional Analytics (Smooth Interactive Toggle Switch) */}
         <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 flex items-start justify-between gap-4">
           <div className="space-y-1">
-            <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
-              Métricas e Analytics (opcionais)
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Métricas e Analytics (opcionais)
+              </p>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                  analyticsEnabled
+                    ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                    : "border-[var(--border-glass)] bg-[var(--surface-hover)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {analyticsEnabled ? "Ativado" : "Desativado"}
+              </span>
+            </div>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
               Métricas agregadas de uso para evoluir o produto no futuro. Nenhum
               script de rastreamento é carregado sem sua autorização explícita.
             </p>
           </div>
+
           <button
             type="button"
             role="switch"
             aria-checked={analyticsEnabled}
-            aria-label="Ativar ou desativar cookies de métricas e analytics"
+            aria-label="Ativar ou desativar métricas e analytics opcionais"
             onClick={() => setAnalyticsEnabled((prev) => !prev)}
-            className={`mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+            className={`mt-0.5 relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer ${
               analyticsEnabled
-                ? "bg-[var(--accent-lime-fill)] justify-end"
-                : "bg-[var(--surface-hover)] border border-[var(--border-strong)] justify-start"
+                ? "bg-[#B8FF00] border-[#B8FF00]"
+                : "bg-slate-300/80 dark:bg-white/15 border-black/10 dark:border-white/15"
             }`}
           >
             <span
-              className={`h-5 w-5 rounded-full transition-colors ${
+              className={`pointer-events-none inline-block h-4 w-4 rounded-full transition-transform duration-200 ${
                 analyticsEnabled
-                  ? "bg-[#09090B]"
-                  : "bg-[var(--text-secondary)]"
+                  ? "bg-[#09090B] translate-x-[22px]"
+                  : "bg-white dark:bg-zinc-300 translate-x-[3px]"
               }`}
             />
           </button>
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--border-glass)]">
-        <Link
-          href="/cookies"
-          onClick={closePreferences}
-          className="text-xs font-display font-medium text-[var(--text-secondary)] underline underline-offset-4 hover:text-[var(--text-primary)]"
-        >
-          Ler Política de Cookies completa
-        </Link>
+      {/* Single-Row Desktop Modal Footer */}
+      <div
+        className={`flex flex-col sm:flex-row sm:items-center gap-3 pt-4 border-t border-[var(--border-glass)] ${
+          isCookiesPage ? "sm:justify-end" : "sm:justify-between"
+        }`}
+      >
+        {!isCookiesPage && (
+          <Link
+            href="/cookies"
+            onClick={closePreferences}
+            className="text-xs font-display font-medium text-[var(--text-secondary)] underline underline-offset-4 hover:text-[var(--text-primary)] whitespace-nowrap"
+          >
+            Política de Cookies
+          </Link>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center justify-end gap-2 shrink-0 whitespace-nowrap">
           <button
             type="button"
             onClick={acceptEssentialOnly}
-            className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
           >
             Apenas essenciais
           </button>
           <button
             type="button"
             onClick={() => saveCustomConsent(analyticsEnabled)}
-            className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-4 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
+            className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-4 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
           >
             Salvar preferências
           </button>
@@ -115,6 +139,7 @@ function CookiePreferencesModalContent() {
 }
 
 export function CookieConsentBanner() {
+  const pathname = usePathname();
   const {
     hasMadeChoice,
     isPreferencesOpen,
@@ -124,6 +149,7 @@ export function CookieConsentBanner() {
     closePreferences,
   } = useCookieConsent();
 
+  const isCookiesPage = pathname === "/cookies";
   const showBanner = !hasMadeChoice && !isPreferencesOpen;
 
   return (
@@ -150,14 +176,19 @@ export function CookieConsentBanner() {
                 </p>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                   Usamos armazenamento essencial para sua sessão e tema. Você
-                  pode aceitar tudo, manter apenas o essencial ou personalizar.{" "}
-                  <Link
-                    href="/cookies"
-                    className="underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent-lime-text)]"
-                  >
-                    Saiba mais
-                  </Link>
-                  .
+                  pode aceitar tudo, manter apenas o essencial ou personalizar.
+                  {!isCookiesPage && (
+                    <>
+                      {" "}
+                      <Link
+                        href="/cookies"
+                        className="underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent-lime-text)]"
+                      >
+                        Saiba mais
+                      </Link>
+                      .
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -194,9 +225,11 @@ export function CookieConsentBanner() {
         onClose={closePreferences}
         title="Preferências de cookies"
         description="Gerencie seu consentimento de privacidade no Creative Life."
-        maxWidthClass="max-w-lg"
+        maxWidthClass="max-w-xl"
       >
-        {isPreferencesOpen && <CookiePreferencesModalContent />}
+        {isPreferencesOpen && (
+          <CookiePreferencesModalContent isCookiesPage={isCookiesPage} />
+        )}
       </GlassModal>
     </>
   );
