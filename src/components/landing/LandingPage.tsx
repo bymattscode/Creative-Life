@@ -199,9 +199,10 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                   </p>
 
                   <h1 className="mt-3.5 font-display text-4xl sm:text-5xl lg:text-[56px] font-medium tracking-[-0.035em] leading-[1.04] text-[var(--text-primary)]">
-                    Sua rotina em foco,{" "}
+                    Onde sua rotina
+                    <br />
                     <span className="italic font-normal text-[var(--accent-lime-text)]">
-                      sua criação em ritmo.
+                      vira criação.
                     </span>
                   </h1>
 

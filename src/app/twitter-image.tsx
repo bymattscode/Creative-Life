@@ -1,4 +1,4 @@
-export const alt = "Creative Life | Sua rotina em foco, sua criação em ritmo";
+export const alt = "Creative Life — Onde sua rotina vira criação";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

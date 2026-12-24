@@ -19,7 +19,7 @@ const inter = Inter({
 });
 
 const SITE_URL = "https://creativelife.vercel.app";
-const SITE_TITLE = "Creative Life | Sua rotina em foco, sua criação em ritmo";
+const SITE_TITLE = "Creative Life — Onde sua rotina vira criação";
 const SITE_DESCRIPTION =
   "Agenda, mapa anual de hábitos, metas, leituras, notas limpas e estúdio de conteúdo em uma interface minimalista sincronizada na nuvem.";
 
