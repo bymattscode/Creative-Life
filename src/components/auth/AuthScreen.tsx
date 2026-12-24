@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -68,6 +69,7 @@ export function AuthScreen({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -86,7 +88,8 @@ export function AuthScreen({
       : !isBusy &&
         email.trim().length > 0 &&
         strength.isStrong &&
-        confirmPassword === password;
+        confirmPassword === password &&
+        acceptedTerms;
 
   const handleModeSwitch = (nextMode: AuthMode) => {
     if (nextMode === mode || isBusy) return;
@@ -95,6 +98,7 @@ export function AuthScreen({
     setShowPassword(false);
     setConfirmPassword("");
     setShowConfirmPassword(false);
+    setAcceptedTerms(false);
     setErrorMessage(null);
     setInfoMessage(null);
   };
@@ -225,6 +229,27 @@ export function AuthScreen({
                 </>
               )}
             </button>
+            <p className="mt-2.5 text-center text-[11px] leading-relaxed text-[var(--text-muted)]">
+              Ao continuar com o Google, você concorda com os{" "}
+              <Link
+                href="/termos"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Termos de Uso
+              </Link>{" "}
+              e a{" "}
+              <Link
+                href="/privacidade"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Política de Privacidade
+              </Link>
+              .
+            </p>
           </div>
 
           {/* Discreet Divider */}
@@ -406,6 +431,43 @@ export function AuthScreen({
                     </p>
                   )}
                 </div>
+
+                {/* Required LGPD / Terms Acceptance Checkbox */}
+                <label
+                  htmlFor="auth-accept-terms"
+                  className="flex items-start gap-2.5 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3 cursor-pointer"
+                >
+                  <input
+                    id="auth-accept-terms"
+                    type="checkbox"
+                    required
+                    disabled={isBusy}
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--border-strong)] accent-[#B8FF00] cursor-pointer"
+                  />
+                  <span className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                    Li e concordo com os{" "}
+                    <Link
+                      href="/termos"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent-lime-text)]"
+                    >
+                      Termos de Uso
+                    </Link>{" "}
+                    e a{" "}
+                    <Link
+                      href="/privacidade"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent-lime-text)]"
+                    >
+                      Política de Privacidade
+                    </Link>
+                    .
+                  </span>
+                </label>
               </>
             )}
 

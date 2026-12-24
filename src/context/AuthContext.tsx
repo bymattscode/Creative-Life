@@ -10,12 +10,17 @@ import React, {
 } from "react";
 import type { AuthError, Session, User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { clearStateForKey, getUserStorageKey } from "@/lib/storage";
+import {
+  clearStateForKey,
+  DEFAULT_STORAGE_KEY,
+  getUserStorageKey,
+} from "@/lib/storage";
 import {
   evaluatePasswordStrength,
   PASSWORD_POLICY_ERROR,
   sanitizeDisplayName,
 } from "@/lib/password-policy";
+import { LEGAL_LAST_UPDATED } from "@/config/legal";
 
 const NEUTRAL_SIGNUP_CONFIRM_INFO =
   "Se este e-mail ainda não estiver cadastrado, enviamos um link de confirmação. Verifique sua caixa de entrada.";
@@ -24,6 +29,11 @@ export interface AuthActionResult {
   ok: boolean;
   error?: string;
   info?: string;
+}
+
+export interface DeleteAccountResult extends AuthActionResult {
+  deletedAuthUser?: boolean;
+  requiresServiceRoleKey?: boolean;
 }
 
 export interface AuthContextValue {
@@ -49,6 +59,7 @@ export interface AuthContextValue {
     newPassword: string,
     currentPassword?: string
   ) => Promise<AuthActionResult>;
+  deleteAccount: () => Promise<DeleteAccountResult>;
   signOut: () => Promise<void>;
 }
 
@@ -385,6 +396,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
           options: {
             emailRedirectTo,
+            data: {
+              terms_accepted_at: new Date().toISOString(),
+              terms_version: LEGAL_LAST_UPDATED,
+            },
           },
         });
 
@@ -560,6 +575,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [authEmail, authProviders, currentSessionUserId]
   );
 
+  const deleteAccount = useCallback(async (): Promise<DeleteAccountResult> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return {
+        ok: false,
+        error: "Exclusão de conta na nuvem indisponível no modo local.",
+      };
+    }
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const activeSession = sessionData.session;
+      const accessToken = activeSession?.access_token;
+      const activeUserId = activeSession?.user?.id ?? currentSessionUserId;
+
+      if (!accessToken || !activeUserId) {
+        return {
+          ok: false,
+          error: "Sessão expirada. Entre novamente antes de excluir a conta.",
+        };
+      }
+
+      const response = await fetch("/api/account/delete", {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+
+      const payload: unknown = await response.json().catch(() => null);
+      const data =
+        payload && typeof payload === "object"
+          ? (payload as Record<string, unknown>)
+          : {};
+
+      if (!response.ok || data.ok !== true) {
+        const errorMsg =
+          typeof data.error === "string" && data.error.trim().length > 0
+            ? data.error
+            : "Não foi possível excluir sua conta no momento. Tente novamente.";
+        return { ok: false, error: errorMsg };
+      }
+
+      clearStateForKey(getUserStorageKey(activeUserId));
+      clearStateForKey(DEFAULT_STORAGE_KEY);
+
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore network sign-out error after account deletion
+      }
+      setSession(null);
+
+      const deletedAuthUser = data.deletedAuthUser === true;
+      const requiresServiceRoleKey = data.requiresServiceRoleKey === true;
+      const info =
+        typeof data.message === "string"
+          ? data.message
+          : "Sua conta e todos os seus dados foram excluídos permanentemente.";
+
+      return {
+        ok: true,
+        deletedAuthUser,
+        requiresServiceRoleKey,
+        info,
+      };
+    } catch {
+      return {
+        ok: false,
+        error: "Erro de conexão ao excluir a conta. Verifique sua internet.",
+      };
+    }
+  }, [currentSessionUserId]);
+
   const signOut = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
     const currentUserId = currentSessionUserId;
@@ -589,6 +677,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUpWithEmail,
       updateDisplayName,
       updatePassword,
+      deleteAccount,
       signOut,
     }),
     [
@@ -604,6 +693,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUpWithEmail,
       updateDisplayName,
       updatePassword,
+      deleteAccount,
       signOut,
     ]
   );

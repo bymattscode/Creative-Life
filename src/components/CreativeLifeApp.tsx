@@ -2,13 +2,13 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import {
   CreativeLifeProvider,
   useCreativeLife,
 } from "@/context/CreativeLifeContext";
-import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { TopNav } from "@/components/layout/TopNav";
@@ -252,17 +252,13 @@ function CreativeLifeShell() {
 
 export function CreativeLifeApp() {
   return (
-    <MotionConfig reducedMotion="user">
-      <ThemeProvider>
-        <AuthProvider>
-          <CreativeLifeProvider>
-            <div className="relative min-h-dvh text-[var(--text-primary)]">
-              <AtmosphericBackdrop />
-              <CreativeLifeShell />
-            </div>
-          </CreativeLifeProvider>
-        </AuthProvider>
-      </ThemeProvider>
-    </MotionConfig>
+    <AuthProvider>
+      <CreativeLifeProvider>
+        <div className="relative min-h-dvh text-[var(--text-primary)]">
+          <AtmosphericBackdrop />
+          <CreativeLifeShell />
+        </div>
+      </CreativeLifeProvider>
+    </AuthProvider>
   );
 }

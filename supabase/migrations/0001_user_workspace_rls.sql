@@ -10,6 +10,7 @@ create table if not exists public.user_workspace (
 alter table public.user_workspace enable row level security;
 alter table public.user_workspace force row level security;
 
+revoke all on table public.user_workspace from anon, public;
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on table public.user_workspace to authenticated;
 

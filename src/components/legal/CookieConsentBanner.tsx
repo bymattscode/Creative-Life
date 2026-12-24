@@ -1,0 +1,203 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import { Cookie, ShieldCheck } from "lucide-react";
+import { useCookieConsent } from "@/context/CookieConsentContext";
+import { GlassModal } from "@/components/ui/GlassModal";
+
+function CookiePreferencesModalContent() {
+  const {
+    hasAnalyticsConsent,
+    acceptEssentialOnly,
+    saveCustomConsent,
+    closePreferences,
+  } = useCookieConsent();
+
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(hasAnalyticsConsent);
+
+  return (
+    <div className="space-y-5">
+      <p className="text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)]">
+        Escolha quais categorias de cookies e armazenamento local deseja
+        permitir. Os itens essenciais mantêm sua sessão, tema e preferências
+        funcionando corretamente.
+      </p>
+
+      <div className="space-y-3">
+        {/* Strictly Essential (Locked On) */}
+        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                Estritamente essenciais
+              </p>
+              <span className="rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-lime-text)]">
+                Sempre ativo
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Sessão de autenticação Supabase, tema escuro/claro, cache local do
+              aplicativo e registro desta preferência de privacidade.
+            </p>
+          </div>
+          <span
+            aria-hidden="true"
+            className="mt-0.5 inline-flex h-6 w-11 shrink-0 items-center justify-end rounded-full bg-[var(--accent-lime-fill)] p-0.5 opacity-80"
+          >
+            <span className="h-5 w-5 rounded-full bg-[#09090B]" />
+          </span>
+        </div>
+
+        {/* Optional Analytics */}
+        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
+              Métricas e Analytics (opcionais)
+            </p>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Métricas agregadas de uso para evoluir o produto no futuro. Nenhum
+              script de rastreamento é carregado sem sua autorização explícita.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={analyticsEnabled}
+            aria-label="Ativar ou desativar cookies de métricas e analytics"
+            onClick={() => setAnalyticsEnabled((prev) => !prev)}
+            className={`mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+              analyticsEnabled
+                ? "bg-[var(--accent-lime-fill)] justify-end"
+                : "bg-[var(--surface-hover)] border border-[var(--border-strong)] justify-start"
+            }`}
+          >
+            <span
+              className={`h-5 w-5 rounded-full transition-colors ${
+                analyticsEnabled
+                  ? "bg-[#09090B]"
+                  : "bg-[var(--text-secondary)]"
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--border-glass)]">
+        <Link
+          href="/cookies"
+          onClick={closePreferences}
+          className="text-xs font-display font-medium text-[var(--text-secondary)] underline underline-offset-4 hover:text-[var(--text-primary)]"
+        >
+          Ler Política de Cookies completa
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={acceptEssentialOnly}
+            className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            Apenas essenciais
+          </button>
+          <button
+            type="button"
+            onClick={() => saveCustomConsent(analyticsEnabled)}
+            className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-4 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
+          >
+            Salvar preferências
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CookieConsentBanner() {
+  const {
+    hasMadeChoice,
+    isPreferencesOpen,
+    acceptAll,
+    acceptEssentialOnly,
+    openPreferences,
+    closePreferences,
+  } = useCookieConsent();
+
+  const showBanner = !hasMadeChoice && !isPreferencesOpen;
+
+  return (
+    <>
+      <AnimatePresence>
+        {showBanner && (
+          <motion.aside
+            role="region"
+            aria-label="Aviso de cookies e privacidade"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-[420px] z-[55] rounded-2xl border border-black/[0.1] dark:border-white/10 bg-white/95 dark:bg-[#0B0B10]/95 backdrop-blur-2xl p-4 shadow-2xl"
+          >
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
+                <Cookie className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="font-display text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <span>Privacidade e cookies</span>
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
+                </p>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Usamos armazenamento essencial para sua sessão e tema. Você
+                  pode aceitar tudo, manter apenas o essencial ou personalizar.{" "}
+                  <Link
+                    href="/cookies"
+                    className="underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent-lime-text)]"
+                  >
+                    Saiba mais
+                  </Link>
+                  .
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={acceptAll}
+                className="flex-1 sm:flex-none rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-3.5 py-1.5 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Aceitar todos
+              </button>
+              <button
+                type="button"
+                onClick={acceptEssentialOnly}
+                className="flex-1 sm:flex-none rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Apenas essenciais
+              </button>
+              <button
+                type="button"
+                onClick={openPreferences}
+                className="rounded-full px-2.5 py-1.5 font-display text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Personalizar
+              </button>
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <GlassModal
+        open={isPreferencesOpen}
+        onClose={closePreferences}
+        title="Preferências de cookies"
+        description="Gerencie seu consentimento de privacidade no Creative Life."
+        maxWidthClass="max-w-lg"
+      >
+        {isPreferencesOpen && <CookiePreferencesModalContent />}
+      </GlassModal>
+    </>
+  );
+}

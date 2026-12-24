@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useSyncExternalStore } from "react";
+import Link from "next/link";
 import {
   motion,
   useReducedMotion,
@@ -9,6 +10,13 @@ import {
 } from "framer-motion";
 import { ArrowDownRight, ArrowRight, Moon, Sun } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { useCookieConsent } from "@/context/CookieConsentContext";
+import {
+  LEGAL_APP_NAME,
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_OPERATOR_CITY,
+  LEGAL_OPERATOR_NAME,
+} from "@/config/legal";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { FluidSilkBackdrop } from "@/components/landing/FluidSilkBackdrop";
 import { HeroSpotlightCard } from "@/components/landing/HeroSpotlightCard";
@@ -56,6 +64,7 @@ function getDesktopSnapshot(): boolean {
 
 export function LandingPage({ onOpenAuth }: LandingPageProps) {
   const { theme, toggleTheme } = useTheme();
+  const { openPreferences } = useCookieConsent();
   const heroRef = useRef<HTMLElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const isDesktop = useSyncExternalStore(
@@ -374,41 +383,79 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
         </div>
       </main>
 
-      {/* Clean Minimal Footer */}
+      {/* Clean Minimal Footer with Legal Links & LGPD Identification */}
       <footer className="border-t border-black/[0.08] dark:border-white/[0.08] py-8">
-        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <BrandLogo />
-            <p className="text-xs text-[var(--text-muted)]">
-              © 2026 Creative Life. Clareza diária, consistência anual e
-              criação.
-            </p>
-          </div>
+        <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 space-y-5">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="space-y-2">
+              <BrandLogo />
+              <p className="text-xs text-[var(--text-muted)]">
+                © 2026 {LEGAL_APP_NAME}. Clareza diária, consistência anual e
+                criação.
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-display font-medium text-[var(--text-secondary)]">
-            {NAV_LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-display font-medium text-[var(--text-secondary)]">
+              {NAV_LINKS.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className="transition-colors hover:text-[var(--text-primary)]"
+                >
+                  {link.label}
+                </a>
+              ))}
+              <Link
+                href="/privacidade"
                 className="transition-colors hover:text-[var(--text-primary)]"
               >
-                {link.label}
-              </a>
-            ))}
-            <button
-              type="button"
-              onClick={() => onOpenAuth("login")}
-              className="transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+                Privacidade
+              </Link>
+              <Link
+                href="/termos"
+                className="transition-colors hover:text-[var(--text-primary)]"
+              >
+                Termos de Uso
+              </Link>
+              <Link
+                href="/cookies"
+                className="transition-colors hover:text-[var(--text-primary)]"
+              >
+                Cookies
+              </Link>
+              <button
+                type="button"
+                onClick={openPreferences}
+                className="transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Preferências de cookies
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth("login")}
+                className="transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Entrar
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth("signup")}
+                className="font-semibold text-[var(--accent-lime-text)] transition-opacity hover:opacity-85 cursor-pointer"
+              >
+                Criar conta
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-black/[0.06] dark:border-white/[0.06] text-[11px] leading-relaxed text-[var(--text-muted)]">
+            {LEGAL_APP_NAME} · Operado por {LEGAL_OPERATOR_NAME} ·{" "}
+            {LEGAL_OPERATOR_CITY} · Contato e Privacidade:{" "}
+            <a
+              href={`mailto:${LEGAL_CONTACT_EMAIL}`}
+              className="underline underline-offset-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              Entrar
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenAuth("signup")}
-              className="font-semibold text-[var(--accent-lime-text)] transition-opacity hover:opacity-85 cursor-pointer"
-            >
-              Criar conta
-            </button>
+              {LEGAL_CONTACT_EMAIL}
+            </a>
           </div>
         </div>
       </footer>
