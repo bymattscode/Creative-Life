@@ -35,6 +35,7 @@ const ALL_MODULES: ModuleId[] = [
 function SettingsModalContent() {
   const {
     state,
+    todayKey,
     setIsSettingsOpen,
     updateProfile,
     toggleModule,
@@ -116,11 +117,11 @@ function SettingsModalContent() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "creative-life-backup.json";
+    anchor.download = `creative-life-backup-${todayKey}.json`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

@@ -1,6 +1,145 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const IP_RATE_LIMIT_MAX = 5;
+const USER_RATE_LIMIT_MAX = 3;
+const MAX_RATE_LIMIT_ENTRIES = 2000;
+
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+const rateLimitStore = new Map<string, RateLimitBucket>();
+
+function pruneExpiredBuckets(now: number): void {
+  for (const [key, bucket] of rateLimitStore.entries()) {
+    if (bucket.resetAt <= now) {
+      rateLimitStore.delete(key);
+    }
+  }
+  while (rateLimitStore.size > MAX_RATE_LIMIT_ENTRIES) {
+    const oldestKey = rateLimitStore.keys().next().value;
+    if (oldestKey === undefined) break;
+    rateLimitStore.delete(oldestKey);
+  }
+}
+
+function consumeRateLimit(
+  key: string,
+  maxRequests: number
+): { allowed: true } | { allowed: false; retryAfterSeconds: number } {
+  const now = Date.now();
+  pruneExpiredBuckets(now);
+
+  const existing = rateLimitStore.get(key);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitStore.set(key, {
+      count: 1,
+      resetAt: now + RATE_LIMIT_WINDOW_MS,
+    });
+    return { allowed: true };
+  }
+
+  if (existing.count >= maxRequests) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((existing.resetAt - now) / 1000)
+    );
+    return { allowed: false, retryAfterSeconds };
+  }
+
+  existing.count += 1;
+  return { allowed: true };
+}
+
+function getClientIp(request: Request): string {
+  const forwardedFor = request.headers.get("x-forwarded-for");
+  if (forwardedFor) {
+    const first = forwardedFor.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
+
+function isSameOriginRequest(request: Request): boolean {
+  const secFetchSite = request.headers
+    .get("sec-fetch-site")
+    ?.trim()
+    .toLowerCase();
+  if (
+    secFetchSite &&
+    secFetchSite !== "same-origin" &&
+    secFetchSite !== "none"
+  ) {
+    return false;
+  }
+
+  const originHeader = request.headers.get("origin")?.trim();
+  if (!originHeader) {
+    return true;
+  }
+
+  let normalizedOrigin: string;
+  try {
+    normalizedOrigin = new URL(originHeader).origin;
+  } catch {
+    return false;
+  }
+
+  const allowedOrigins = new Set<string>();
+  let fallbackProto = "https";
+
+  try {
+    const reqUrl = new URL(request.url);
+    allowedOrigins.add(reqUrl.origin);
+    fallbackProto = reqUrl.protocol.replace(":", "");
+  } catch {
+    // Ignore malformed request.url fallback
+  }
+
+  const isVercel = process.env.VERCEL === "1";
+  const forwardedProto = isVercel
+    ? request.headers
+        .get("x-forwarded-proto")
+        ?.split(",")[0]
+        ?.trim()
+        .toLowerCase()
+    : undefined;
+  const proto =
+    forwardedProto === "http" || forwardedProto === "https"
+      ? forwardedProto
+      : fallbackProto;
+
+  if (isVercel) {
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",")[0]
+      ?.trim();
+    if (forwardedHost) {
+      try {
+        allowedOrigins.add(new URL(`${proto}://${forwardedHost}`).origin);
+      } catch {
+        // Ignore malformed forwarded host
+      }
+    }
+  }
+
+  const hostHeader = request.headers.get("host")?.split(",")[0]?.trim();
+  if (hostHeader) {
+    try {
+      allowedOrigins.add(new URL(`${proto}://${hostHeader}`).origin);
+    } catch {
+      // Ignore malformed host header
+    }
+  }
+
+  return allowedOrigins.has(normalizedOrigin);
+}
+
 function isValidSupabaseUrl(rawUrl: string | undefined): rawUrl is string {
   if (!rawUrl) return false;
   const trimmed = rawUrl.trim();
@@ -26,16 +165,42 @@ function extractBearerToken(authHeader: string | null): string | null {
   return match?.[1] ?? null;
 }
 
-function jsonNoStore(body: Record<string, unknown>, status: number) {
+function jsonNoStore(
+  body: Record<string, unknown>,
+  status: number,
+  extraHeaders?: Record<string, string>
+) {
   return NextResponse.json(body, {
     status,
     headers: {
       "Cache-Control": "no-store",
+      ...extraHeaders,
     },
   });
 }
 
 export async function DELETE(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return jsonNoStore(
+      { ok: false, error: "Origem da requisição não autorizada." },
+      403
+    );
+  }
+
+  const clientIp = getClientIp(request);
+  const ipLimit = consumeRateLimit(`ip:${clientIp}`, IP_RATE_LIMIT_MAX);
+  if (!ipLimit.allowed) {
+    return jsonNoStore(
+      {
+        ok: false,
+        error:
+          "Muitas tentativas em sequência. Aguarde alguns minutos antes de tentar novamente.",
+      },
+      429,
+      { "Retry-After": String(ipLimit.retryAfterSeconds) }
+    );
+  }
+
   const accessToken = extractBearerToken(request.headers.get("authorization"));
   if (!accessToken) {
     return jsonNoStore(
@@ -74,6 +239,22 @@ export async function DELETE(request: Request) {
           error: "Sessão expirada ou inválida. Entre novamente e tente de novo.",
         },
         401
+      );
+    }
+
+    const userLimit = consumeRateLimit(
+      `user:${verifiedUser.id}`,
+      USER_RATE_LIMIT_MAX
+    );
+    if (!userLimit.allowed) {
+      return jsonNoStore(
+        {
+          ok: false,
+          error:
+            "Muitas tentativas de exclusão em sequência. Aguarde alguns minutos e tente novamente.",
+        },
+        429,
+        { "Retry-After": String(userLimit.retryAfterSeconds) }
       );
     }
 

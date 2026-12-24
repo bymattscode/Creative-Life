@@ -17,6 +17,11 @@ export interface UpsertCloudWorkspaceResult {
 
 const WORKSPACE_TABLE = "user_workspace";
 
+function logSyncDebug(label: string, payload: Record<string, unknown>): void {
+  if (process.env.NODE_ENV === "production") return;
+  console.error(label, payload);
+}
+
 function normalizeCloudPayload(raw: unknown): AppState | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return null;
@@ -54,9 +59,10 @@ export async function fetchCloudWorkspace(
     } = await supabase.auth.getSession();
 
     if (sessionError || !session?.access_token) {
-      console.error("[CreativeLife Sync] fetchCloudWorkspace sem sessão ativa:", {
+      logSyncDebug("[CreativeLife Sync] fetchCloudWorkspace sem sessão ativa:", {
         code: sessionError?.code ?? "NO_SESSION",
-        message: sessionError?.message ?? "Access token ausente no cliente Supabase.",
+        message:
+          sessionError?.message ?? "Access token ausente no cliente Supabase.",
       });
       return {
         state: null,
@@ -82,7 +88,7 @@ export async function fetchCloudWorkspace(
     }
 
     if (error) {
-      console.error("[CreativeLife Sync] Erro no select em public.user_workspace:", {
+      logSyncDebug("[CreativeLife Sync] Erro no select em workspace:", {
         code: error.code,
         message: error.message,
         details: error.details,
@@ -106,9 +112,10 @@ export async function fetchCloudWorkspace(
 
     const normalized = normalizeCloudPayload(data.state);
     if (!normalized) {
-      console.error("[CreativeLife Sync] Payload inválido em public.user_workspace:", {
+      logSyncDebug("[CreativeLife Sync] Payload inválido em workspace:", {
         code: "INVALID_PAYLOAD",
-        message: "O JSON salvo em user_workspace.state não corresponde ao AppState esperado.",
+        message:
+          "O JSON salvo em state não corresponde ao AppState esperado.",
       });
       return {
         state: null,
@@ -125,7 +132,7 @@ export async function fetchCloudWorkspace(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error("[CreativeLife Sync] Exceção ao buscar public.user_workspace:", {
+    logSyncDebug("[CreativeLife Sync] Exceção ao buscar workspace:", {
       code: "NETWORK_EXCEPTION",
       message,
     });
@@ -158,9 +165,10 @@ export async function upsertCloudWorkspace(
     } = await supabase.auth.getSession();
 
     if (sessionError || !session?.access_token) {
-      console.error("[CreativeLife Sync] upsertCloudWorkspace sem sessão ativa:", {
+      logSyncDebug("[CreativeLife Sync] upsertCloudWorkspace sem sessão ativa:", {
         code: sessionError?.code ?? "NO_SESSION",
-        message: sessionError?.message ?? "Access token ausente no cliente Supabase.",
+        message:
+          sessionError?.message ?? "Access token ausente no cliente Supabase.",
       });
       return {
         updatedAt: null,
@@ -183,7 +191,7 @@ export async function upsertCloudWorkspace(
       .maybeSingle();
 
     if (error && error.code !== "PGRST116") {
-      console.error("[CreativeLife Sync] Erro no upsert em public.user_workspace:", {
+      logSyncDebug("[CreativeLife Sync] Erro no upsert em workspace:", {
         code: error.code,
         message: error.message,
         details: error.details,
@@ -205,7 +213,7 @@ export async function upsertCloudWorkspace(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error("[CreativeLife Sync] Exceção ao salvar em public.user_workspace:", {
+    logSyncDebug("[CreativeLife Sync] Exceção ao salvar workspace:", {
       code: "NETWORK_EXCEPTION",
       message,
     });

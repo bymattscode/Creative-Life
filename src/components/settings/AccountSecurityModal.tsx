@@ -558,7 +558,7 @@ function AccountSecurityModalContent() {
           ) : (
             <>
               <Download className="h-4 w-4 text-[var(--accent-lime-text)]" />
-              <span>Exportar meus dados (.json)</span>
+              <span>Exportar meus dados (JSON)</span>
             </>
           )}
         </button>
