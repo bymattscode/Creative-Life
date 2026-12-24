@@ -18,14 +18,36 @@ const inter = Inter({
   display: "swap",
 });
 
+const SITE_URL = "https://creativelife.vercel.app";
+const SITE_TITLE = "Creative Life | Sua rotina em foco, sua criação em ritmo";
+const SITE_DESCRIPTION =
+  "Agenda, mapa anual de hábitos, metas, leituras, notas limpas e estúdio de conteúdo em uma interface minimalista sincronizada na nuvem.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "Creative Life | Sistema Operacional Pessoal",
+    default: SITE_TITLE,
     template: "%s | Creative Life",
   },
-  description:
-    "Organize sua agenda, construa hábitos consistentes, acompanhe metas de 2027, leituras, notas e criação de conteúdo em um espaço pessoal minimalista.",
+  description: SITE_DESCRIPTION,
   applicationName: "Creative Life",
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    url: SITE_URL,
+    siteName: "Creative Life",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
