@@ -66,6 +66,7 @@ export function TopNav() {
     isSandbox,
     onRequestSignUp,
     syncStatus,
+    retryCloudSync,
     activeModule,
     setActiveModule,
     isSettingsOpen,
@@ -409,12 +410,17 @@ export function TopNav() {
                             </>
                           )}
                           {syncStatus === "offline" && (
-                            <>
+                            <button
+                              type="button"
+                              onClick={() => void retryCloudSync()}
+                              title="Clique para tentar sincronizar novamente com a nuvem"
+                              className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-85 transition-opacity"
+                            >
                               <CloudOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                               <span className="text-amber-700 dark:text-amber-300">
-                                Modo offline
+                                Modo offline · Tentar sincronizar
                               </span>
-                            </>
+                            </button>
                           )}
                         </div>
                       )}

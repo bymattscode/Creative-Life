@@ -6,12 +6,16 @@ export interface CloudWorkspaceResult {
   state: AppState | null;
   updatedAt: string | null;
   error: string | null;
+  errorCode?: string | null;
 }
 
 export interface UpsertCloudWorkspaceResult {
   updatedAt: string | null;
   error: string | null;
+  errorCode?: string | null;
 }
+
+const WORKSPACE_TABLE = "user_workspace";
 
 function normalizeCloudPayload(raw: unknown): AppState | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -44,17 +48,51 @@ export async function fetchCloudWorkspace(
   }
 
   try {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+
+    if (sessionError || !session?.access_token) {
+      console.error("[CreativeLife Sync] fetchCloudWorkspace sem sessão ativa:", {
+        code: sessionError?.code ?? "NO_SESSION",
+        message: sessionError?.message ?? "Access token ausente no cliente Supabase.",
+      });
+      return {
+        state: null,
+        updatedAt: null,
+        error: "Sessão indisponível para sincronizar.",
+        errorCode: sessionError?.code ?? "NO_SESSION",
+      };
+    }
+
     const { data, error } = await supabase
-      .from("user_workspace")
+      .from(WORKSPACE_TABLE)
       .select("state, updated_at")
       .eq("user_id", userId)
       .maybeSingle();
 
+    // New user with no row yet is NOT an error or offline state
+    if (error && error.code === "PGRST116") {
+      return {
+        state: null,
+        updatedAt: null,
+        error: null,
+      };
+    }
+
     if (error) {
+      console.error("[CreativeLife Sync] Erro no select em public.user_workspace:", {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return {
         state: null,
         updatedAt: null,
         error: "Não foi possível carregar os dados da nuvem.",
+        errorCode: error.code,
       };
     }
 
@@ -68,10 +106,15 @@ export async function fetchCloudWorkspace(
 
     const normalized = normalizeCloudPayload(data.state);
     if (!normalized) {
+      console.error("[CreativeLife Sync] Payload inválido em public.user_workspace:", {
+        code: "INVALID_PAYLOAD",
+        message: "O JSON salvo em user_workspace.state não corresponde ao AppState esperado.",
+      });
       return {
         state: null,
         updatedAt: null,
         error: "Formato de dados na nuvem inválido.",
+        errorCode: "INVALID_PAYLOAD",
       };
     }
 
@@ -80,11 +123,17 @@ export async function fetchCloudWorkspace(
       updatedAt: typeof data.updated_at === "string" ? data.updated_at : null,
       error: null,
     };
-  } catch {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[CreativeLife Sync] Exceção ao buscar public.user_workspace:", {
+      code: "NETWORK_EXCEPTION",
+      message,
+    });
     return {
       state: null,
       updatedAt: null,
       error: "Erro de conexão ao buscar dados na nuvem.",
+      errorCode: "NETWORK_EXCEPTION",
     };
   }
 }
@@ -103,8 +152,25 @@ export async function upsertCloudWorkspace(
   const clientTimestamp = new Date().toISOString();
 
   try {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+
+    if (sessionError || !session?.access_token) {
+      console.error("[CreativeLife Sync] upsertCloudWorkspace sem sessão ativa:", {
+        code: sessionError?.code ?? "NO_SESSION",
+        message: sessionError?.message ?? "Access token ausente no cliente Supabase.",
+      });
+      return {
+        updatedAt: null,
+        error: "Sessão indisponível para salvar na nuvem.",
+        errorCode: sessionError?.code ?? "NO_SESSION",
+      };
+    }
+
     const { data, error } = await supabase
-      .from("user_workspace")
+      .from(WORKSPACE_TABLE)
       .upsert(
         {
           user_id: userId,
@@ -114,12 +180,19 @@ export async function upsertCloudWorkspace(
         { onConflict: "user_id" }
       )
       .select("updated_at")
-      .single();
+      .maybeSingle();
 
-    if (error) {
+    if (error && error.code !== "PGRST116") {
+      console.error("[CreativeLife Sync] Erro no upsert em public.user_workspace:", {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return {
         updatedAt: null,
         error: "Não foi possível sincronizar os dados na nuvem.",
+        errorCode: error.code,
       };
     }
 
@@ -130,10 +203,16 @@ export async function upsertCloudWorkspace(
           : clientTimestamp,
       error: null,
     };
-  } catch {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[CreativeLife Sync] Exceção ao salvar em public.user_workspace:", {
+      code: "NETWORK_EXCEPTION",
+      message,
+    });
     return {
       updatedAt: null,
       error: "Erro de conexão ao salvar dados na nuvem.",
+      errorCode: "NETWORK_EXCEPTION",
     };
   }
 }

@@ -63,6 +63,7 @@ export interface CreativeLifeContextValue {
   onRequestSignUp?: () => void;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
+  retryCloudSync: () => Promise<void>;
   todayKey: string;
   currentDate: Date | null;
   activeModule: ModuleId;
@@ -642,16 +643,37 @@ export function CreativeLifeProvider({
     [state.profile.enabledModules]
   );
 
+  const retryCloudSync = useCallback(async () => {
+    if (sandboxMode || !isSupabaseEnabled || !userId) return;
+    cancelPendingCloudSync();
+    await flushCloudSync(userId, latestStateRef.current);
+  }, [sandboxMode, isSupabaseEnabled, userId, cancelPendingCloudSync, flushCloudSync]);
+
   const completeOnboarding = useCallback(
     (payload: OnboardingPayload) => {
       const next = createInitialStateFromOnboarding(payload, new Date());
       syncRequestIdRef.current += 1;
       shouldPersistRef.current = true;
+      latestStateRef.current = next;
       markPendingCloudStatus();
       setState(next);
       setActiveModuleState("overview");
+
+      if (!sandboxMode && isSupabaseEnabled && userId) {
+        shouldPersistRef.current = false;
+        saveStateForKey(next, getUserStorageKey(userId));
+        cancelPendingCloudSync();
+        void flushCloudSync(userId, next);
+      }
     },
-    [markPendingCloudStatus]
+    [
+      sandboxMode,
+      isSupabaseEnabled,
+      userId,
+      markPendingCloudStatus,
+      cancelPendingCloudSync,
+      flushCloudSync,
+    ]
   );
 
   const updateProfile = useCallback(
@@ -1501,6 +1523,7 @@ export function CreativeLifeProvider({
       onRequestSignUp,
       syncStatus,
       lastSyncedAt,
+      retryCloudSync,
       todayKey,
       currentDate,
       activeModule,
@@ -1564,6 +1587,7 @@ export function CreativeLifeProvider({
       onRequestSignUp,
       syncStatus,
       lastSyncedAt,
+      retryCloudSync,
       todayKey,
       currentDate,
       activeModule,
