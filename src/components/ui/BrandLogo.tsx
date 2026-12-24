@@ -17,10 +17,10 @@ export function BrandLogo({ compact = false, className = "" }: BrandLogoProps) {
         width={28}
         height={28}
         priority
-        className="h-7 w-7 shrink-0 object-contain"
+        className="block h-7 w-7 shrink-0 object-contain -translate-y-[1px]"
       />
       {!compact && (
-        <span className="font-display text-[15px] font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+        <span className="font-display text-[15px] font-bold leading-none tracking-tight text-[var(--text-primary)] whitespace-nowrap">
           Creative{" "}
           <span className="text-[var(--accent-lime-text)]">Life</span>
         </span>

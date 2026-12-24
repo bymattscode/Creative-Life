@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -226,10 +227,33 @@ function SandboxWorkspaceShell({
         className="relative flex-1 overflow-y-auto overflow-x-hidden flex flex-col"
       >
         {!isHydrated ? (
-          <div className="flex-1 flex items-center justify-center p-8">
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex-1 flex items-center justify-center p-8"
+          >
             <div className="flex flex-col items-center gap-3">
-              <div className="h-9 w-9 rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] animate-pulse" />
-              <p className="font-display text-xs font-medium text-[var(--text-secondary)]">
+              <div className="relative flex h-14 w-14 items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-1.5 rounded-full bg-[#84CC16]/30 dark:bg-[#B8FF00]/28 blur-xl"
+                />
+                <span
+                  aria-hidden="true"
+                  className="cl-rocket-ring pointer-events-none absolute inset-1.5 rounded-full border border-[#65A30D]/45 dark:border-[#B8FF00]/45"
+                />
+                <span className="cl-rocket-float relative z-10 flex items-center justify-center">
+                  <Image
+                    src="/logo-icon.png"
+                    alt=""
+                    width={36}
+                    height={36}
+                    priority
+                    className="h-9 w-9 object-contain drop-shadow-[0_2px_10px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_12px_rgba(184,255,0,0.26)]"
+                  />
+                </span>
+              </div>
+              <p className="font-display text-xs font-medium tracking-wide text-[var(--text-secondary)]">
                 Carregando simulador interativo...
               </p>
             </div>

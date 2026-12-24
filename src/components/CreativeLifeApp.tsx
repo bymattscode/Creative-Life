@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import {
@@ -80,10 +81,37 @@ function HydrationSkeleton({
   label?: string;
 }) {
   return (
-    <div className="min-h-dvh flex items-center justify-center px-4">
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-10 w-10 rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] animate-pulse" />
-        <p className="font-display text-sm font-medium text-[var(--text-secondary)]">
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-dvh flex items-center justify-center px-4"
+    >
+      <div className="flex flex-col items-center gap-3.5">
+        <div className="relative flex h-16 w-16 items-center justify-center">
+          {/* Soft ambient lime halo tuned for both Dark and Light canvases */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-1.5 rounded-full bg-[#84CC16]/30 dark:bg-[#B8FF00]/28 blur-xl"
+          />
+          {/* Subtle expanding neon-lime pulse ring */}
+          <span
+            aria-hidden="true"
+            className="cl-rocket-ring pointer-events-none absolute inset-1.5 rounded-full border border-[#65A30D]/45 dark:border-[#B8FF00]/45"
+          />
+          {/* Transparent neon-lime rocket in diagonal takeoff float */}
+          <span className="cl-rocket-float relative z-10 flex items-center justify-center">
+            <Image
+              src="/logo-icon.png"
+              alt=""
+              width={40}
+              height={40}
+              priority
+              className="h-10 w-10 object-contain drop-shadow-[0_2px_10px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_12px_rgba(184,255,0,0.26)]"
+            />
+          </span>
+        </div>
+
+        <p className="font-display text-xs font-medium tracking-wide text-[var(--text-secondary)]">
           {label}
         </p>
       </div>
