@@ -10,17 +10,15 @@ interface BrandLogoProps {
 
 export function BrandLogo({ compact = false, className = "" }: BrandLogoProps) {
   return (
-    <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
-      <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0B0C12] border border-black/[0.08] dark:border-white/[0.08]">
-        <Image
-          src="/logo-icon.png"
-          alt=""
-          width={20}
-          height={20}
-          priority
-          className="h-5 w-5 object-contain"
-        />
-      </span>
+    <span className={`inline-flex items-center gap-2 select-none ${className}`}>
+      <Image
+        src="/logo-icon.png"
+        alt=""
+        width={28}
+        height={28}
+        priority
+        className="h-7 w-7 shrink-0 object-contain"
+      />
       {!compact && (
         <span className="font-display text-[15px] font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
           Creative{" "}
