@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -31,11 +32,18 @@ interface InteractiveSandboxProps {
   onOpenAuth: (mode: "login" | "signup") => void;
 }
 
+const emptySubscribe = () => () => {};
+
 function SandboxWorkspaceShell({
   onOpenAuth,
 }: InteractiveSandboxProps) {
   const { isHydrated, activeModule, resetSandbox } = useCreativeLife();
   const { theme, toggleTheme } = useTheme();
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wasReset, setWasReset] = useState(false);
@@ -118,7 +126,7 @@ function SandboxWorkspaceShell({
     onOpenAuth("signup");
   };
 
-  return (
+  const sandboxNode = (
     <div
       className={
         isFullscreen
@@ -256,7 +264,7 @@ function SandboxWorkspaceShell({
                     alt=""
                     width={32}
                     height={32}
-                    priority
+                    loading="eager"
                     className="h-8 w-8 object-contain drop-shadow-[0_1px_6px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_10px_rgba(184,255,0,0.28)]"
                   />
                 </span>
@@ -290,6 +298,20 @@ function SandboxWorkspaceShell({
       </div>
     </div>
   );
+
+  if (isFullscreen && isClient) {
+    return (
+      <>
+        <div
+          aria-hidden="true"
+          className="w-full h-[580px] sm:h-[680px] rounded-2xl sm:rounded-3xl border border-[var(--border-glass)] bg-[var(--surface-subtle)]"
+        />
+        {createPortal(sandboxNode, document.body)}
+      </>
+    );
+  }
+
+  return sandboxNode;
 }
 
 export function InteractiveSandbox({ onOpenAuth }: InteractiveSandboxProps) {

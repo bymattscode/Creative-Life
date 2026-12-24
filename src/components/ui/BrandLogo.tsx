@@ -16,8 +16,8 @@ export function BrandLogo({ compact = false, className = "" }: BrandLogoProps) {
         alt=""
         width={28}
         height={28}
-        priority
-        className="block h-7 w-7 shrink-0 object-contain -translate-y-[2.5px]"
+        loading="eager"
+        className="block h-7 w-7 shrink-0 object-contain translate-y-0"
       />
       {!compact && (
         <span className="font-display text-[15px] font-bold leading-none tracking-tight text-[var(--text-primary)] whitespace-nowrap">

@@ -1,7 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useCallback, useRef, useState } from "react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "framer-motion";
 import {
   BookOpen,
   CalendarDays,
@@ -13,6 +20,10 @@ import {
   Target,
 } from "lucide-react";
 import { SocialPlatformBadge } from "@/components/ui/SocialPlatformIcon";
+import {
+  ScrollCardReveal,
+  ScrollHeadingReveal,
+} from "@/components/landing/ScrollChoreography";
 
 interface FlowModule {
   id: string;
@@ -91,7 +102,7 @@ const FLOW_MODULES: FlowModule[] = [
   },
   {
     id: "content",
-    label: "Estúdio de Conteúdo",
+    label: "Conteúdo",
     headline: "Seu pipeline criativo do gancho à publicação.",
     description:
       "Gerencie Reels, Shorts, YouTube, Carrosséis, Threads e Newsletters com Kanban Drag & Drop.",
@@ -119,12 +130,16 @@ function renderFlowPreview(id: string) {
           </div>
           {[
             { time: "08:30", title: "Bloco de escrita profunda", done: true },
-            { time: "11:00", title: "Revisão de entregáveis da semana", done: true },
+            {
+              time: "11:00",
+              title: "Revisão de entregáveis da semana",
+              done: true,
+            },
             { time: "16:00", title: "Organizar backlog de ideias", done: false },
           ].map((row) => (
             <div
               key={row.title}
-              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-glass)] px-3 py-2"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-[11px] font-display font-semibold text-[var(--text-muted)] tabular-nums">
@@ -157,7 +172,7 @@ function renderFlowPreview(id: string) {
     case "habits":
       return (
         <div className="space-y-3">
-          <div className="flex items-center justify-between rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] p-3">
+          <div className="flex items-center justify-between rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-glass)] p-3">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
                 <Droplets className="h-4 w-4" />
@@ -186,7 +201,7 @@ function renderFlowPreview(id: string) {
                 className={`rounded-xl border px-2.5 py-2 text-center text-xs font-medium ${
                   habit.done
                     ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                    : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)]"
+                    : "border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-glass)] text-[var(--text-secondary)]"
                 }`}
               >
                 {habit.name}
@@ -216,10 +231,10 @@ function renderFlowPreview(id: string) {
             <div className="h-full w-3/4 rounded-full bg-[var(--accent-lime-fill)]" />
           </div>
           <div className="grid grid-cols-2 gap-2 text-[11px]">
-            <div className="rounded-lg border border-[var(--border-glass)] bg-[var(--surface-glass)] px-2.5 py-1.5 text-[var(--text-primary)]">
+            <div className="rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-glass)] px-2.5 py-1.5 text-[var(--text-primary)]">
               39 / 52 publicados
             </div>
-            <div className="rounded-lg border border-[var(--border-glass)] bg-[var(--surface-glass)] px-2.5 py-1.5 text-[var(--text-secondary)]">
+            <div className="rounded-lg border border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-glass)] px-2.5 py-1.5 text-[var(--text-secondary)]">
               3 de 4 marcos concluídos
             </div>
           </div>
@@ -255,18 +270,18 @@ function renderFlowPreview(id: string) {
     case "notes":
       return (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between border-b border-[var(--border-glass)] pb-2">
+          <div className="flex items-center justify-between border-b border-black/[0.08] dark:border-white/[0.08] pb-2">
             <span className="font-display text-xs font-semibold text-[var(--text-primary)]">
               Planejamento de Q3
             </span>
             <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--text-muted)]">
-              <span className="rounded border border-[var(--border-glass)] px-1.5 py-0.5">
+              <span className="rounded border border-black/[0.08] dark:border-white/[0.08] px-1.5 py-0.5">
                 H2
               </span>
-              <span className="rounded border border-[var(--border-glass)] px-1.5 py-0.5">
+              <span className="rounded border border-black/[0.08] dark:border-white/[0.08] px-1.5 py-0.5">
                 B
               </span>
-              <span className="rounded border border-[var(--border-glass)] px-1.5 py-0.5">
+              <span className="rounded border border-black/[0.08] dark:border-white/[0.08] px-1.5 py-0.5">
                 Lista
               </span>
             </div>
@@ -303,7 +318,7 @@ function renderFlowPreview(id: string) {
           ].map((item) => (
             <div
               key={item.title}
-              className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] p-3 space-y-2"
+              className="rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-glass)] p-3 space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -321,113 +336,255 @@ function renderFlowPreview(id: string) {
   }
 }
 
-export function WorkflowSelector() {
-  const [activeId, setActiveId] = useState<string>(FLOW_MODULES[0].id);
-
-  const activeModule =
-    FLOW_MODULES.find((item) => item.id === activeId) ?? FLOW_MODULES[0];
+function ModuleStageContent({ item }: { item: FlowModule }) {
+  const Icon = item.icon;
 
   return (
-    <section id="recursos" className="scroll-mt-24 mt-24 sm:mt-32 text-left">
-      <div className="max-w-2xl">
-        <p className="text-xs font-display font-semibold uppercase tracking-[0.14em] text-[var(--accent-lime-text)]">
-          Fluxo integrado
-        </p>
-        <h2 className="mt-2.5 font-display text-2xl sm:text-4xl font-medium tracking-[-0.03em] leading-[1.12] text-[var(--text-primary)]">
-          Explore cada módulo no seu{" "}
-          <span className="italic font-normal text-[var(--accent-lime-text)]">
-            próprio ritmo.
+    <div className="flex flex-col justify-between h-full gap-5">
+      <div className="space-y-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
+            <Icon className="h-4 w-4" />
           </span>
-        </h2>
-      </div>
-
-      <div className="mt-8 sm:mt-10 grid grid-cols-1 lg:grid-cols-[0.88fr_1.12fr] gap-5 lg:gap-6 items-stretch">
-        {/* Left: Vertical Module Selector with Animated Neon Lime Bar */}
-        <div
-          role="tablist"
-          aria-label="Seletor de módulos do Creative Life"
-          className="rounded-3xl border border-black/[0.08] dark:border-white/[0.08] bg-white/80 dark:bg-[#0B0B10]/80 backdrop-blur-xl p-2 sm:p-3 flex flex-col justify-between gap-1"
-        >
-          {FLOW_MODULES.map((item) => {
-            const Icon = item.icon;
-            const isSelected = item.id === activeModule.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                onClick={() => setActiveId(item.id)}
-                className={`relative w-full flex items-center gap-3 rounded-2xl px-4 py-3.5 text-left transition-colors cursor-pointer ${
-                  isSelected
-                    ? "bg-[var(--surface-hover)] text-[var(--text-primary)]"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {isSelected && (
-                  <motion.span
-                    layoutId="landingFlowIndicator"
-                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                    className="absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full bg-[var(--accent-lime-fill)]"
-                  />
-                )}
-                <Icon
-                  className={`h-4 w-4 shrink-0 ml-1 ${
-                    isSelected
-                      ? "text-[var(--accent-lime-text)]"
-                      : "text-[var(--text-muted)]"
-                  }`}
-                />
-                <span className="font-display text-sm font-semibold">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
+          <span className="font-display text-xs font-semibold uppercase tracking-wider text-[var(--accent-lime-text)] truncate">
+            {item.label}
+          </span>
         </div>
 
-        {/* Right: Dynamic Frosted Glass Stage */}
-        <div className="rounded-3xl border border-black/[0.08] dark:border-white/[0.08] bg-white/80 dark:bg-[#0B0B10]/80 backdrop-blur-xl p-5 sm:p-7 flex flex-col justify-between">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeModule.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              className="flex flex-col justify-between h-full gap-6"
-            >
+        <div>
+          <h3 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {item.headline}
+          </h3>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+            {item.description}
+          </p>
+
+          <ul className="mt-4 space-y-2">
+            {item.benefits.map((benefit) => (
+              <li
+                key={benefit}
+                className="flex items-start gap-2 text-sm text-[var(--text-primary)]"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--accent-lime-text)]">
+                  <Check className="h-2.5 w-2.5 stroke-[3]" />
+                </span>
+                <span>{benefit}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[var(--surface-subtle)] p-4">
+        {renderFlowPreview(item.id)}
+      </div>
+    </div>
+  );
+}
+
+export function WorkflowSelector() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const runwayRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  const { scrollYProgress } = useScroll({
+    target: runwayRef,
+    offset: ["start start", "end end"],
+  });
+
+  const chapterProgressScaleX = useTransform(
+    scrollYProgress,
+    [0, 1],
+    [1 / FLOW_MODULES.length, 1]
+  );
+
+  useMotionValueEvent(scrollYProgress, "change", (latest) => {
+    const nextIndex = Math.min(
+      FLOW_MODULES.length - 1,
+      Math.max(0, Math.floor(latest * FLOW_MODULES.length))
+    );
+    setActiveIndex((prev) => (prev === nextIndex ? prev : nextIndex));
+  });
+
+  const handleSelectChapter = useCallback((index: number) => {
+    setActiveIndex(index);
+    const runway = runwayRef.current;
+    if (!runway || typeof window === "undefined") return;
+
+    const runwayTop = runway.getBoundingClientRect().top + window.scrollY;
+    const scrollableDistance = Math.max(
+      1,
+      runway.offsetHeight - window.innerHeight
+    );
+    const targetProgress = (index + 0.5) / FLOW_MODULES.length;
+
+    window.scrollTo({
+      top: Math.max(0, runwayTop + targetProgress * scrollableDistance),
+      behavior: "smooth",
+    });
+  }, []);
+
+  const activeModule = FLOW_MODULES[activeIndex] ?? FLOW_MODULES[0];
+
+  return (
+    <section id="recursos" className="scroll-mt-24 mt-16 sm:mt-20 text-left">
+      {/* Desktop Scrollytelling Runway (Single Clean Stage, Aligned Column Bottoms) */}
+      <div ref={runwayRef} className="hidden lg:block relative h-[320vh]">
+        <div className="sticky top-24 min-h-[calc(100vh-7rem)] flex items-center py-4">
+          <div className="w-full grid grid-cols-[0.82fr_1.18fr] gap-10 xl:gap-12 items-stretch">
+            {/* Left Column: Header + Chapter Progress + Clickable Module List */}
+            <div className="flex flex-col justify-between h-full">
               <div>
-                <p className="text-[11px] font-display font-semibold uppercase tracking-wider text-[var(--accent-lime-text)]">
-                  {activeModule.label}
+                <p className="text-xs font-display font-semibold uppercase tracking-[0.14em] text-[var(--accent-lime-text)]">
+                  Fluxo integrado
                 </p>
-                <h3 className="mt-1.5 font-display text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-                  {activeModule.headline}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                  {activeModule.description}
+                <h2 className="mt-2.5 font-display text-3xl xl:text-4xl font-medium tracking-[-0.03em] leading-[1.1] text-[var(--text-primary)]">
+                  Explore cada módulo no seu{" "}
+                  <span className="italic font-normal text-[var(--accent-lime-text)]">
+                    próprio ritmo.
+                  </span>
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+                  Role para avançar pelos capítulos ou selecione qualquer módulo
+                  para visualizar o fluxo em detalhes.
                 </p>
 
-                <ul className="mt-4 space-y-2">
-                  {activeModule.benefits.map((benefit) => (
-                    <li
-                      key={benefit}
-                      className="flex items-start gap-2 text-sm text-[var(--text-primary)]"
+                {/* Chapter Progress Indicator */}
+                <div className="mt-5 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-display font-semibold text-[var(--text-primary)]">
+                      {activeModule.label}
+                    </span>
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="h-[2px] w-full overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.08]"
+                  >
+                    <motion.div
+                      style={{
+                        scaleX: prefersReducedMotion
+                          ? (activeIndex + 1) / FLOW_MODULES.length
+                          : chapterProgressScaleX,
+                      }}
+                      className="h-full w-full origin-left bg-[var(--accent-lime-fill)] will-change-transform"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 6 Clickable Chapter Buttons */}
+              <div
+                role="tablist"
+                aria-label="Seletor de módulos do Creative Life"
+                className="mt-5 rounded-3xl border border-black/[0.08] dark:border-white/[0.08] bg-white/80 dark:bg-[#0B0B10]/80 backdrop-blur-xl p-2 flex flex-col gap-1"
+              >
+                {FLOW_MODULES.map((item, idx) => {
+                  const Icon = item.icon;
+                  const isSelected = idx === activeIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      onClick={() => handleSelectChapter(idx)}
+                      className={`relative w-full flex items-center gap-3 rounded-2xl px-4 py-2.5 text-left transition-colors cursor-pointer ${
+                        isSelected
+                          ? "bg-[var(--surface-hover)] text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text-primary)]"
+                      }`}
                     >
-                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--accent-lime-text)]">
-                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                      {isSelected && (
+                        <motion.span
+                          layoutId="landingFlowIndicator"
+                          transition={{
+                            type: "spring",
+                            stiffness: 460,
+                            damping: 34,
+                          }}
+                          className="absolute left-1.5 top-2 bottom-2 w-1 rounded-full bg-[var(--accent-lime-fill)]"
+                        />
+                      )}
+                      <span className="flex items-center gap-3 min-w-0 ml-1">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            isSelected
+                              ? "text-[var(--accent-lime-text)]"
+                              : "text-[var(--text-muted)]"
+                          }`}
+                        />
+                        <span className="font-display text-sm font-semibold truncate">
+                          {item.label}
+                        </span>
                       </span>
-                      <span>{benefit}</span>
-                    </li>
-                  ))}
-                </ul>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
 
-              <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4">
-                {renderFlowPreview(activeModule.id)}
-              </div>
-            </motion.div>
-          </AnimatePresence>
+            {/* Right Column: Single Spacious Stage Matching Left Column Height */}
+            <div className="relative h-full min-h-[470px] overflow-hidden rounded-3xl border border-black/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-[#0B0B10]/90 backdrop-blur-xl shadow-2xl">
+              <div
+                aria-hidden="true"
+                className="relative z-10 h-px w-full bg-gradient-to-r from-transparent via-black/15 dark:via-white/25 to-transparent"
+              />
+
+              <AnimatePresence initial={false}>
+                <motion.div
+                  key={activeModule.id}
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: 6 }
+                  }
+                  animate={
+                    prefersReducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 1, y: 0 }
+                  }
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: -6 }
+                  }
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  className="absolute inset-0 p-6 xl:p-8 flex flex-col justify-between will-change-transform"
+                >
+                  <ModuleStageContent item={activeModule} />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Clean Vertical List (NO sticky lock, crisp staggered reveals) */}
+      <div className="lg:hidden">
+        <ScrollHeadingReveal className="max-w-2xl">
+          <p className="text-xs font-display font-semibold uppercase tracking-[0.14em] text-[var(--accent-lime-text)]">
+            Fluxo integrado
+          </p>
+          <h2 className="mt-2 font-display text-2xl sm:text-3xl font-medium tracking-[-0.03em] leading-[1.12] text-[var(--text-primary)]">
+            Explore cada módulo no seu{" "}
+            <span className="italic font-normal text-[var(--accent-lime-text)]">
+              próprio ritmo.
+            </span>
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+            Cada etapa da sua rotina conectada em uma experiência leve e sem
+            distrações.
+          </p>
+        </ScrollHeadingReveal>
+
+        <div className="mt-6 space-y-4">
+          {FLOW_MODULES.map((item, index) => (
+            <ScrollCardReveal key={item.id} index={index}>
+              <article className="rounded-3xl border border-black/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-[#0B0B10]/90 backdrop-blur-xl p-5 sm:p-6 shadow-xl">
+                <ModuleStageContent item={item} />
+              </article>
+            </ScrollCardReveal>
+          ))}
         </div>
       </div>
     </section>
