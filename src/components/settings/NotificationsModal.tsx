@@ -189,6 +189,14 @@ function NotificationsModalContent({
                 : DEFAULT_PUSH_PREFS.water,
           });
           onActiveChange?.(registered);
+        } else if (!res.ok) {
+          const errMsg =
+            payload &&
+            typeof payload === "object" &&
+            typeof (payload as Record<string, unknown>).error === "string"
+              ? String((payload as Record<string, unknown>).error)
+              : `Erro HTTP ${res.status} ao consultar notificações.`;
+          setFeedback({ type: "error", text: errMsg });
         }
       } catch {
         // Keep defaults on transient network error

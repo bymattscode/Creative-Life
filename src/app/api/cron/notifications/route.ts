@@ -9,6 +9,7 @@ import type { AppState } from "@/lib/storage/types";
 import {
   configureWebPush,
   createAdminSupabaseClient,
+  formatServerError,
   jsonNoStore,
   normalizePushPrefs,
   normalizeTimezone,
@@ -250,9 +251,10 @@ export async function GET(request: Request) {
     );
   }
 
-  if (!configureWebPush()) {
+  const vapidConfig = configureWebPush();
+  if (!vapidConfig.ok) {
     return jsonNoStore(
-      { ok: false, error: "Web Push não configurado no servidor." },
+      { ok: false, error: vapidConfig.error },
       503
     );
   }
@@ -265,8 +267,13 @@ export async function GET(request: Request) {
       );
 
     if (subError) {
+      const message = formatServerError(
+        subError,
+        "Não foi possível consultar assinaturas."
+      );
+      console.error("[GET /api/cron/notifications] Erro ao ler push_subscriptions:", subError);
       return jsonNoStore(
-        { ok: false, error: "Não foi possível consultar assinaturas." },
+        { ok: false, error: message },
         500
       );
     }
@@ -292,8 +299,13 @@ export async function GET(request: Request) {
       .in("user_id", uniqueUserIds);
 
     if (workspaceError) {
+      const message = formatServerError(
+        workspaceError,
+        "Não foi possível consultar workspaces."
+      );
+      console.error("[GET /api/cron/notifications] Erro ao ler user_workspace:", workspaceError);
       return jsonNoStore(
-        { ok: false, error: "Não foi possível consultar workspaces." },
+        { ok: false, error: message },
         500
       );
     }
@@ -343,10 +355,13 @@ export async function GET(request: Request) {
         if (pending.length === 0) {
           skipped += 1;
           if (pruned) {
-            await adminClient
+            const { error: pruneError } = await adminClient
               .from("push_subscriptions")
-              .update({ last_notified: nextLastNotified, updated_at: nowIso })
+              .update({ last_notified: nextLastNotified })
               .eq("id", sub.id);
+            if (pruneError) {
+              console.error("[GET /api/cron/notifications] Erro ao podar last_notified:", pruneError);
+            }
           }
           continue;
         }
@@ -379,15 +394,18 @@ export async function GET(request: Request) {
         }
 
         if (!isExpired && (deliveredAny || pruned)) {
-          await adminClient
+          const { error: saveNotifiedError } = await adminClient
             .from("push_subscriptions")
             .update({
               last_notified: nextLastNotified,
-              updated_at: nowIso,
             })
             .eq("id", sub.id);
+          if (saveNotifiedError) {
+            console.error("[GET /api/cron/notifications] Erro ao salvar last_notified:", saveNotifiedError);
+          }
         }
-      } catch {
+      } catch (subErr) {
+        console.error("[GET /api/cron/notifications] Exceção ao processar assinatura:", subErr);
         skipped += 1;
       }
     }
@@ -402,9 +420,14 @@ export async function GET(request: Request) {
       },
       200
     );
-  } catch {
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Erro inesperado ao executar notificações."
+    );
+    console.error("[GET /api/cron/notifications] Exceção:", err);
     return jsonNoStore(
-      { ok: false, error: "Erro inesperado ao executar notificações." },
+      { ok: false, error: message },
       500
     );
   }

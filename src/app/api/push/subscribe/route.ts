@@ -1,6 +1,7 @@
 import {
   consumePushRateLimit,
   createUserRlsClient,
+  formatServerError,
   isSameOriginRequest,
   isWebPushServerConfigured,
   jsonNoStore,
@@ -29,15 +30,19 @@ export async function GET(request: Request) {
 
     const { data, error } = await rlsClient
       .from("push_subscriptions")
-      .select("endpoint, prefs, timezone, updated_at")
-      .eq("user_id", auth.user.id)
-      .order("updated_at", { ascending: false });
+      .select("endpoint, prefs, timezone")
+      .eq("user_id", auth.user.id);
 
     if (error) {
+      const message = formatServerError(
+        error,
+        "Não foi possível consultar o status das notificações."
+      );
+      console.error("[GET /api/push/subscribe] Erro Supabase:", error);
       return jsonNoStore(
         {
           ok: false,
-          error: "Não foi possível consultar o status das notificações.",
+          error: message,
         },
         500
       );
@@ -64,11 +69,16 @@ export async function GET(request: Request) {
       },
       200
     );
-  } catch {
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Erro inesperado ao consultar notificações."
+    );
+    console.error("[GET /api/push/subscribe] Exceção:", err);
     return jsonNoStore(
       {
         ok: false,
-        error: "Erro inesperado ao consultar notificações.",
+        error: message,
       },
       500
     );
@@ -130,7 +140,6 @@ export async function POST(request: Request) {
 
   const prefs = normalizePushPrefs(record.prefs, DEFAULT_PUSH_PREFS);
   const timezone = normalizeTimezone(record.timezone);
-  const nowIso = new Date().toISOString();
 
   try {
     const rlsClient = createUserRlsClient(
@@ -147,10 +156,15 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (selectError && selectError.code !== "PGRST116") {
+      const message = formatServerError(
+        selectError,
+        "Não foi possível salvar a assinatura de notificações."
+      );
+      console.error("[POST /api/push/subscribe] Erro no select:", selectError);
       return jsonNoStore(
         {
           ok: false,
-          error: "Não foi possível salvar a assinatura de notificações.",
+          error: message,
         },
         500
       );
@@ -164,27 +178,34 @@ export async function POST(request: Request) {
           auth: subscription.keys.auth,
           prefs,
           timezone,
-          updated_at: nowIso,
         })
         .eq("id", existing.id)
         .eq("user_id", auth.user.id);
 
       if (updateError) {
+        const message = formatServerError(
+          updateError,
+          "Não foi possível atualizar a assinatura de notificações."
+        );
+        console.error("[POST /api/push/subscribe] Erro no update:", updateError);
         return jsonNoStore(
           {
             ok: false,
-            error: "Não foi possível atualizar a assinatura de notificações.",
+            error: message,
           },
           500
         );
       }
     } else {
-      // Enforce maximum 10 subscriptions per user, pruning oldest by updated_at
-      const { data: existingRows } = await rlsClient
+      // Enforce maximum 10 subscriptions per user
+      const { data: existingRows, error: listError } = await rlsClient
         .from("push_subscriptions")
         .select("id")
-        .eq("user_id", auth.user.id)
-        .order("updated_at", { ascending: true });
+        .eq("user_id", auth.user.id);
+
+      if (listError) {
+        console.error("[POST /api/push/subscribe] Erro ao listar limite:", listError);
+      }
 
       const currentRows = Array.isArray(existingRows) ? existingRows : [];
       if (currentRows.length >= MAX_SUBSCRIPTIONS_PER_USER) {
@@ -212,14 +233,19 @@ export async function POST(request: Request) {
           auth: subscription.keys.auth,
           prefs,
           timezone,
-          updated_at: nowIso,
+          last_notified: {},
         });
 
       if (insertError) {
+        const message = formatServerError(
+          insertError,
+          "Não foi possível registrar este dispositivo."
+        );
+        console.error("[POST /api/push/subscribe] Erro no insert:", insertError);
         return jsonNoStore(
           {
             ok: false,
-            error: "Não foi possível registrar este dispositivo.",
+            error: message,
           },
           500
         );
@@ -234,11 +260,16 @@ export async function POST(request: Request) {
       },
       200
     );
-  } catch {
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Erro inesperado ao ativar notificações."
+    );
+    console.error("[POST /api/push/subscribe] Exceção:", err);
     return jsonNoStore(
       {
         ok: false,
-        error: "Erro inesperado ao ativar notificações.",
+        error: message,
       },
       500
     );
@@ -315,21 +346,31 @@ export async function DELETE(request: Request) {
     const { error } = endpoint ? await query.eq("endpoint", endpoint) : await query;
 
     if (error) {
+      const message = formatServerError(
+        error,
+        "Não foi possível desativar as notificações agora."
+      );
+      console.error("[DELETE /api/push/subscribe] Erro Supabase:", error);
       return jsonNoStore(
         {
           ok: false,
-          error: "Não foi possível desativar as notificações agora.",
+          error: message,
         },
         500
       );
     }
 
     return jsonNoStore({ ok: true }, 200);
-  } catch {
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Erro inesperado ao remover assinatura de notificações."
+    );
+    console.error("[DELETE /api/push/subscribe] Exceção:", err);
     return jsonNoStore(
       {
         ok: false,
-        error: "Erro inesperado ao remover assinatura de notificações.",
+        error: message,
       },
       500
     );

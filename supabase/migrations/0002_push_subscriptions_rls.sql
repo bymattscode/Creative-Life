@@ -23,8 +23,8 @@ alter table public.push_subscriptions enable row level security;
 alter table public.push_subscriptions force row level security;
 
 revoke all on table public.push_subscriptions from anon, public;
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on table public.push_subscriptions to authenticated;
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on table public.push_subscriptions to authenticated, service_role;
 
 drop policy if exists "Users can select own push subscriptions" on public.push_subscriptions;
 create policy "Users can select own push subscriptions"

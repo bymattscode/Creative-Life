@@ -2,6 +2,7 @@ import {
   configureWebPush,
   consumePushRateLimit,
   createUserRlsClient,
+  formatServerError,
   isSameOriginRequest,
   jsonNoStore,
   sendWebPushToSubscription,
@@ -40,11 +41,12 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!configureWebPush()) {
+  const vapidConfig = configureWebPush();
+  if (!vapidConfig.ok) {
     return jsonNoStore(
       {
         ok: false,
-        error: "Serviço de Web Push ainda não configurado no servidor.",
+        error: vapidConfig.error,
       },
       503
     );
@@ -76,10 +78,15 @@ export async function POST(request: Request) {
       .eq("user_id", auth.user.id);
 
     if (error) {
+      const message = formatServerError(
+        error,
+        "Não foi possível carregar suas assinaturas de notificação."
+      );
+      console.error("[POST /api/push/test] Erro Supabase:", error);
       return jsonNoStore(
         {
           ok: false,
-          error: "Não foi possível carregar suas assinaturas de notificação.",
+          error: message,
         },
         500
       );
@@ -104,6 +111,7 @@ export async function POST(request: Request) {
 
     let sent = 0;
     let removedExpired = 0;
+    let lastDeliveryError: string | null = null;
 
     for (const row of targets) {
       const delivery = await sendWebPushToSubscription(
@@ -124,13 +132,16 @@ export async function POST(request: Request) {
 
       if (delivery.ok) {
         sent += 1;
-      } else if (delivery.expired) {
-        removedExpired += 1;
-        await rlsClient
-          .from("push_subscriptions")
-          .delete()
-          .eq("id", row.id)
-          .eq("user_id", auth.user.id);
+      } else {
+        lastDeliveryError = delivery.error ?? lastDeliveryError;
+        if (delivery.expired) {
+          removedExpired += 1;
+          await rlsClient
+            .from("push_subscriptions")
+            .delete()
+            .eq("id", row.id)
+            .eq("user_id", auth.user.id);
+        }
       }
     }
 
@@ -143,7 +154,8 @@ export async function POST(request: Request) {
           error:
             removedExpired > 0
               ? "A assinatura deste dispositivo expirou. Ative as notificações novamente."
-              : "Não foi possível entregar a notificação de teste agora.",
+              : lastDeliveryError ??
+                "Não foi possível entregar a notificação de teste agora.",
         },
         502
       );
@@ -157,11 +169,16 @@ export async function POST(request: Request) {
       },
       200
     );
-  } catch {
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Erro inesperado ao enviar notificação de teste."
+    );
+    console.error("[POST /api/push/test] Exceção:", err);
     return jsonNoStore(
       {
         ok: false,
-        error: "Erro inesperado ao enviar notificação de teste.",
+        error: message,
       },
       500
     );

@@ -175,9 +175,43 @@ export function isSameOriginRequest(request: Request): boolean {
   return allowedOrigins.has(normalizedOrigin);
 }
 
+function cleanEnvValue(raw: string | undefined): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+export function formatServerError(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (typeof err === "object") {
+    const record = err as Record<string, unknown>;
+    const code = typeof record.code === "string" ? record.code.trim() : "";
+    const message =
+      typeof record.message === "string" ? record.message.trim() : "";
+    const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+    if (message) {
+      const prefix = code ? `[${code}] ` : "";
+      const suffix = hint ? ` (${hint})` : "";
+      return `${prefix}${message}${suffix}`;
+    }
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message.trim();
+  }
+  if (typeof err === "string" && err.trim()) {
+    return err.trim();
+  }
+  return fallback;
+}
+
 function isValidSupabaseUrl(rawUrl: string | undefined): rawUrl is string {
-  if (!rawUrl) return false;
-  const trimmed = rawUrl.trim();
+  const trimmed = cleanEnvValue(rawUrl);
   if (!trimmed) return false;
   try {
     const parsed = new URL(trimmed);
@@ -221,10 +255,13 @@ export async function verifySupabaseBearerUser(
     };
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  const supabaseUrl = cleanEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const supabaseAnonKey = cleanEnvValue(
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
 
   if (!isValidSupabaseUrl(supabaseUrl) || !supabaseAnonKey) {
+    console.error("[Push Auth] NEXT_PUBLIC_SUPABASE_URL ou NEXT_PUBLIC_SUPABASE_ANON_KEY ausente/inválida.");
     return {
       ok: false,
       response: jsonNoStore(
@@ -245,6 +282,10 @@ export async function verifySupabaseBearerUser(
   const verifiedUser = data?.user ?? null;
 
   if (error || !verifiedUser) {
+    console.error("[Push Auth] Falha ao validar sessão Supabase:", {
+      code: error?.code ?? "AUTH_INVALID",
+      message: error?.message ?? "Usuário não encontrado para o token informado.",
+    });
     return {
       ok: false,
       response: jsonNoStore(
@@ -285,9 +326,12 @@ export function createUserRlsClient(
 }
 
 export function createAdminSupabaseClient(): SupabaseClient | null {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const supabaseUrl = cleanEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const serviceRoleKey = cleanEnvValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
   if (!isValidSupabaseUrl(supabaseUrl) || !serviceRoleKey) {
+    console.error(
+      "[Push Admin] NEXT_PUBLIC_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausente/inválida."
+    );
     return null;
   }
   return createClient(supabaseUrl, serviceRoleKey, {
@@ -392,20 +436,23 @@ export function normalizeTimezone(raw: unknown): string {
 }
 
 export function isWebPushServerConfigured(): boolean {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+  const publicKey = cleanEnvValue(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const privateKey = cleanEnvValue(process.env.VAPID_PRIVATE_KEY);
   return Boolean(publicKey && privateKey);
 }
 
-export function configureWebPush(): boolean {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+export function configureWebPush(): { ok: true } | { ok: false; error: string } {
+  const publicKey = cleanEnvValue(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY);
+  const privateKey = cleanEnvValue(process.env.VAPID_PRIVATE_KEY);
   if (!publicKey || !privateKey) {
-    return false;
+    const message =
+      "Chaves VAPID ausentes no servidor (NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY).";
+    console.error("[WebPush Config]", message);
+    return { ok: false, error: message };
   }
 
   const rawSubject =
-    process.env.VAPID_SUBJECT?.trim() || `mailto:${LEGAL_CONTACT_EMAIL}`;
+    cleanEnvValue(process.env.VAPID_SUBJECT) || `mailto:${LEGAL_CONTACT_EMAIL}`;
   const subject =
     rawSubject.startsWith("mailto:") || rawSubject.startsWith("https://")
       ? rawSubject
@@ -413,22 +460,31 @@ export function configureWebPush(): boolean {
 
   try {
     webpush.setVapidDetails(subject, publicKey, privateKey);
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Falha ao inicializar credenciais VAPID no web-push."
+    );
+    console.error("[WebPush Config] setVapidDetails falhou:", err);
+    return { ok: false, error: message };
   }
 }
 
 export type PushDeliveryResult =
   | { ok: true }
-  | { ok: false; expired: boolean; statusCode?: number };
+  | { ok: false; expired: boolean; statusCode?: number; error?: string };
 
 export async function sendWebPushToSubscription(
   subscription: SerializedPushSubscription,
   payload: PushNotificationPayload
 ): Promise<PushDeliveryResult> {
   if (!validatePushEndpoint(subscription.endpoint)) {
-    return { ok: false, expired: false };
+    return {
+      ok: false,
+      expired: false,
+      error: "Endpoint Web Push rejeitado pela política de segurança.",
+    };
   }
 
   const serializedPayload = JSON.stringify({
@@ -450,11 +506,26 @@ export async function sendWebPushToSubscription(
       err && typeof err === "object" && "statusCode" in err
         ? Number((err as { statusCode?: unknown }).statusCode)
         : undefined;
+    const body =
+      err && typeof err === "object" && "body" in err
+        ? String((err as { body?: unknown }).body ?? "").slice(0, 240)
+        : "";
     const expired = statusCode === 404 || statusCode === 410;
+    const message = formatServerError(
+      err,
+      statusCode ? `Push HTTP ${statusCode}` : "Falha ao enviar Web Push."
+    );
+    console.error("[WebPush Delivery] Falha ao enviar notificação:", {
+      statusCode,
+      expired,
+      message,
+      body: body || undefined,
+    });
     return {
       ok: false,
       expired,
       statusCode: Number.isFinite(statusCode) ? statusCode : undefined,
+      error: message,
     };
   }
 }
@@ -466,7 +537,7 @@ function sha256Digest(value: string): Buffer {
 export function verifyCronSecret(
   request: Request
 ): { ok: true } | { ok: false; response: NextResponse } {
-  const expectedSecret = process.env.CRON_SECRET?.trim();
+  const expectedSecret = cleanEnvValue(process.env.CRON_SECRET);
   if (!expectedSecret) {
     return {
       ok: false,

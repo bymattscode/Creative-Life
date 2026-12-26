@@ -1,6 +1,7 @@
 import {
   consumePushRateLimit,
   createUserRlsClient,
+  formatServerError,
   isSameOriginRequest,
   jsonNoStore,
   normalizePushPrefs,
@@ -71,7 +72,6 @@ export async function PATCH(request: Request) {
   const prefs = normalizePushPrefs(record.prefs, DEFAULT_PUSH_PREFS);
   const updatePatch: Record<string, unknown> = {
     prefs,
-    updated_at: new Date().toISOString(),
   };
 
   if (typeof record.timezone === "string" && record.timezone.trim()) {
@@ -91,21 +91,31 @@ export async function PATCH(request: Request) {
       .eq("user_id", auth.user.id);
 
     if (error) {
+      const message = formatServerError(
+        error,
+        "Não foi possível atualizar suas preferências agora."
+      );
+      console.error("[PATCH /api/push/preferences] Erro Supabase:", error);
       return jsonNoStore(
         {
           ok: false,
-          error: "Não foi possível atualizar suas preferências agora.",
+          error: message,
         },
         500
       );
     }
 
     return jsonNoStore({ ok: true, prefs }, 200);
-  } catch {
+  } catch (err) {
+    const message = formatServerError(
+      err,
+      "Erro inesperado ao atualizar preferências."
+    );
+    console.error("[PATCH /api/push/preferences] Exceção:", err);
     return jsonNoStore(
       {
         ok: false,
-        error: "Erro inesperado ao atualizar preferências.",
+        error: message,
       },
       500
     );
