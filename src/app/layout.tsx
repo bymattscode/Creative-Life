@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { PwaRegister } from "@/components/pwa/PwaRegister";
 import { AppProviders } from "@/components/AppProviders";
+import { ConsentAnalytics } from "@/components/analytics/ConsentAnalytics";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -97,7 +98,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full bg-transparent text-[var(--text-primary)] font-sans selection:bg-[#B8FF00] selection:text-[#09090B]">
         <PwaRegister />
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          {children}
+          <ConsentAnalytics />
+        </AppProviders>
       </body>
     </html>
   );
