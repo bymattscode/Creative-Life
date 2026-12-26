@@ -16,6 +16,13 @@ import {
   type StreakStats,
 } from "@/lib/date-utils";
 import { useAuth } from "@/context/AuthContext";
+import { supabase } from "@/lib/supabase";
+import {
+  clearPushPromptDismissed,
+  getCurrentBrowserPushSubscription,
+  markPushPromptDismissed,
+  unsubscribeBrowserPush,
+} from "@/lib/push/client";
 import {
   clearStateForKey,
   createDemoState,
@@ -72,6 +79,13 @@ export interface CreativeLifeContextValue {
   setIsSettingsOpen: (open: boolean) => void;
   isAccountModalOpen: boolean;
   setIsAccountModalOpen: (open: boolean) => void;
+  isNotificationsModalOpen: boolean;
+  isNotificationsAutoPrompt: boolean;
+  openNotificationsModal: (options?: { autoPrompt?: boolean }) => void;
+  closeNotificationsModal: (options?: { recordDismiss?: boolean }) => void;
+  pushActiveOnDevice: boolean;
+  setPushActiveOnDevice: (active: boolean) => void;
+  pushPromptResetSeq: number;
   streakStats: StreakStats;
   activeWaterHabit: HabitDefinition | null;
 
@@ -250,6 +264,31 @@ export function CreativeLifeProvider({
     useState<ModuleId>("overview");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [isNotificationsModalOpen, setIsNotificationsModalOpen] =
+    useState(false);
+  const [isNotificationsAutoPrompt, setIsNotificationsAutoPrompt] =
+    useState(false);
+  const [pushActiveOnDevice, setPushActiveOnDevice] = useState(false);
+  const [pushPromptResetSeq, setPushPromptResetSeq] = useState(0);
+
+  const openNotificationsModal = useCallback(
+    (options?: { autoPrompt?: boolean }) => {
+      setIsNotificationsAutoPrompt(Boolean(options?.autoPrompt));
+      setIsNotificationsModalOpen(true);
+    },
+    []
+  );
+
+  const closeNotificationsModal = useCallback(
+    (options?: { recordDismiss?: boolean }) => {
+      if (options?.recordDismiss) {
+        markPushPromptDismissed();
+      }
+      setIsNotificationsModalOpen(false);
+      setIsNotificationsAutoPrompt(false);
+    },
+    []
+  );
 
   const isHydrated =
     targetHydrationKey !== null && hydratedKey === targetHydrationKey;
@@ -348,6 +387,8 @@ export function CreativeLifeProvider({
         setActiveModuleState("overview");
         setIsSettingsOpen(false);
         setIsAccountModalOpen(false);
+        setIsNotificationsModalOpen(false);
+        setIsNotificationsAutoPrompt(false);
         setHydratedKey("sandbox");
         return;
       }
@@ -367,6 +408,9 @@ export function CreativeLifeProvider({
         setActiveModuleState("overview");
         setIsSettingsOpen(false);
         setIsAccountModalOpen(false);
+        setIsNotificationsModalOpen(false);
+        setIsNotificationsAutoPrompt(false);
+        setPushActiveOnDevice(false);
         setHydratedKey(targetHydrationKey);
         return;
       }
@@ -1493,6 +1537,8 @@ export function CreativeLifeProvider({
     setActiveModuleState("overview");
     setIsSettingsOpen(false);
     setIsAccountModalOpen(false);
+    setIsNotificationsModalOpen(false);
+    setIsNotificationsAutoPrompt(false);
   }, [sandboxMode]);
 
   const loadDemoData = useCallback(async () => {
@@ -1528,10 +1574,36 @@ export function CreativeLifeProvider({
     syncRequestIdRef.current += 1;
     shouldPersistRef.current = Boolean(isSupabaseEnabled && userId);
     markPendingCloudStatus();
+    clearPushPromptDismissed();
+    try {
+      const existingSub = await getCurrentBrowserPushSubscription();
+      const endpoint = existingSub?.endpoint ?? null;
+      if (endpoint && isSupabaseEnabled && supabase) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (accessToken) {
+          await fetch("/api/push/subscribe", {
+            method: "DELETE",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ endpoint }),
+          }).catch(() => {});
+        }
+      }
+      await unsubscribeBrowserPush();
+    } catch {
+      // Best-effort local push reset
+    }
+    setPushActiveOnDevice(false);
+    setPushPromptResetSeq((prev) => prev + 1);
     setState(empty);
     setActiveModuleState("overview");
     setIsSettingsOpen(false);
     setIsAccountModalOpen(false);
+    setIsNotificationsModalOpen(false);
+    setIsNotificationsAutoPrompt(false);
   }, [
     sandboxMode,
     resetSandbox,
@@ -1572,6 +1644,13 @@ export function CreativeLifeProvider({
       setIsSettingsOpen,
       isAccountModalOpen,
       setIsAccountModalOpen,
+      isNotificationsModalOpen,
+      isNotificationsAutoPrompt,
+      openNotificationsModal,
+      closeNotificationsModal,
+      pushActiveOnDevice,
+      setPushActiveOnDevice,
+      pushPromptResetSeq,
       streakStats,
       activeWaterHabit,
       completeOnboarding,
@@ -1634,6 +1713,12 @@ export function CreativeLifeProvider({
       setActiveModule,
       isSettingsOpen,
       isAccountModalOpen,
+      isNotificationsModalOpen,
+      isNotificationsAutoPrompt,
+      openNotificationsModal,
+      closeNotificationsModal,
+      pushActiveOnDevice,
+      pushPromptResetSeq,
       streakStats,
       activeWaterHabit,
       completeOnboarding,

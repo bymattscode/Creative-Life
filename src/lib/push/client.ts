@@ -2,6 +2,43 @@
 
 import type { SerializedPushSubscription } from "./types";
 
+export const PUSH_PROMPT_DISMISSED_KEY = "cl_push_prompt_dismissed_at";
+const PUSH_PROMPT_DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isPushPromptDismissedRecently(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem(PUSH_PROMPT_DISMISSED_KEY);
+    if (!raw) return false;
+    const timestamp = Number(raw);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return false;
+    return Date.now() - timestamp < PUSH_PROMPT_DISMISS_MS;
+  } catch {
+    return false;
+  }
+}
+
+export function markPushPromptDismissed(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      PUSH_PROMPT_DISMISSED_KEY,
+      String(Date.now())
+    );
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+export function clearPushPromptDismissed(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(PUSH_PROMPT_DISMISSED_KEY);
+  } catch {
+    // Ignore storage errors cleanly
+  }
+}
+
 export function urlBase64ToUint8Array(
   base64String: string
 ): Uint8Array<ArrayBuffer> {

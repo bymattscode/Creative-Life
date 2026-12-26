@@ -3,8 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Bell,
-  BellRing,
   BookOpen,
   CalendarDays,
   Check,
@@ -32,11 +30,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { useTheme } from "@/context/ThemeContext";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
-import { getCurrentBrowserPushSubscription } from "@/lib/push/client";
 import { MODULE_METADATA, type ModuleId } from "@/lib/storage";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { GlassModal } from "@/components/ui/GlassModal";
-import { NotificationsModal } from "@/components/settings/NotificationsModal";
 
 const MODULE_ORDER: ModuleId[] = [
   "overview",
@@ -82,6 +78,7 @@ export function TopNav() {
     setIsSettingsOpen,
     isAccountModalOpen,
     setIsAccountModalOpen,
+    isNotificationsModalOpen,
     streakStats,
     loadDemoData,
     resetAccount,
@@ -95,8 +92,6 @@ export function TopNav() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [iosInstallOpen, setIosInstallOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [pushActiveOnDevice, setPushActiveOnDevice] = useState(false);
   const [scrollHidden, setScrollHidden] = useState(false);
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -109,20 +104,7 @@ export function TopNav() {
       !isSettingsOpen &&
       !isAccountModalOpen &&
       !iosInstallOpen &&
-      !notificationsOpen;
-
-  useEffect(() => {
-    if (isSandbox || !user) return;
-    let cancelled = false;
-    getCurrentBrowserPushSubscription().then((sub) => {
-      if (!cancelled) {
-        setPushActiveOnDevice(Boolean(sub));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isSandbox, user]);
+      !isNotificationsModalOpen;
 
   useEffect(() => {
     if (isSandbox) return;
@@ -316,45 +298,23 @@ export function TopNav() {
             </button>
 
             {!isSandbox && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setNotificationsOpen(true)}
-                  aria-label="Configurar notificações"
-                  title="Notificações"
-                  className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {pushActiveOnDevice ? (
-                    <BellRing className="h-4 w-4 text-[var(--accent-lime-text)]" />
-                  ) : (
-                    <Bell className="h-4 w-4" />
-                  )}
-                  {pushActiveOnDevice && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--accent-lime-fill)]"
-                    />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label="Alternar modo claro e escuro"
-                  title={
-                    theme === "dark"
-                      ? "Mudar para modo claro"
-                      : "Mudar para modo escuro"
-                  }
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {theme === "dark" ? (
-                    <Sun className="h-4 w-4" />
-                  ) : (
-                    <Moon className="h-4 w-4" />
-                  )}
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Alternar modo claro e escuro"
+                title={
+                  theme === "dark"
+                    ? "Mudar para modo claro"
+                    : "Mudar para modo escuro"
+                }
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
             )}
 
             {/* Profile Avatar + Strictly Absolute Popover */}
@@ -518,27 +478,6 @@ export function TopNav() {
                         role="menuitem"
                         onClick={() => {
                           closeMenu();
-                          setNotificationsOpen(true);
-                        }}
-                        className="w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Bell className="h-4 w-4 text-[var(--accent-lime-text)]" />
-                          <span>Notificações</span>
-                        </span>
-                        {pushActiveOnDevice && (
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 rounded-full bg-[var(--accent-lime-fill)]"
-                          />
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          closeMenu();
                           setIsSettingsOpen(true);
                         }}
                         className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
@@ -628,15 +567,8 @@ export function TopNav() {
       </header>
 
       {!isSandbox && (
-        <>
-          <NotificationsModal
-            open={notificationsOpen}
-            onClose={() => setNotificationsOpen(false)}
-            onActiveChange={setPushActiveOnDevice}
-          />
-
-          <GlassModal
-            open={iosInstallOpen}
+        <GlassModal
+          open={iosInstallOpen}
           onClose={() => setIosInstallOpen(false)}
           title="Instalar no iPhone / iPad"
           description="Adicione o Creative Life à Tela de Início para abrir em tela cheia."
@@ -681,7 +613,6 @@ export function TopNav() {
             </div>
           </div>
         </GlassModal>
-        </>
       )}
     </>
   );

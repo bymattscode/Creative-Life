@@ -2,7 +2,10 @@
 
 import React, { useState } from "react";
 import {
+  Bell,
+  BellRing,
   Check,
+  ChevronRight,
   Database,
   Download,
   Droplets,
@@ -36,7 +39,10 @@ function SettingsModalContent() {
   const {
     state,
     todayKey,
+    isSandbox,
     setIsSettingsOpen,
+    openNotificationsModal,
+    pushActiveOnDevice,
     updateProfile,
     toggleModule,
     addHabit,
@@ -187,6 +193,77 @@ function SettingsModalContent() {
           </button>
         </div>
       </form>
+
+      {/* Notifications Section */}
+      {!isSandbox && (
+        <div className="space-y-3 pt-5 border-t border-[var(--border-glass)]">
+          <div>
+            <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+              Notificações
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Gerencie alertas de tarefas com horário, hábitos e meta de água neste dispositivo.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsSettingsOpen(false);
+              openNotificationsModal({ autoPrompt: false });
+            }}
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] px-4 py-3.5 text-left transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                  pushActiveOnDevice
+                    ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                    : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {pushActiveOnDevice ? (
+                  <BellRing className="h-4 w-4" />
+                ) : (
+                  <Bell className="h-4 w-4" />
+                )}
+              </span>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                    Alertas push neste dispositivo
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                      pushActiveOnDevice
+                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                        : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        pushActiveOnDevice
+                          ? "bg-[var(--accent-lime-fill)]"
+                          : "bg-[var(--text-muted)]"
+                      }`}
+                    />
+                    {pushActiveOnDevice ? "Ativas" : "Inativas"}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
+                  {pushActiveOnDevice
+                    ? "Personalize horários, lembretes ou envie um teste."
+                    : "Ative para receber lembretes no celular ou computador."}
+                </p>
+              </div>
+            </div>
+
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+          </button>
+        </div>
+      )}
 
       {/* Active Modules */}
       <div className="space-y-3 pt-5 border-t border-[var(--border-glass)]">

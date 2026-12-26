@@ -15,9 +15,11 @@ import {
   Clock,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
 import { supabase } from "@/lib/supabase";
 import {
+  clearPushPromptDismissed,
   getBrowserTimezone,
   getCurrentBrowserPushSubscription,
   isWebPushSupported,
@@ -26,12 +28,6 @@ import {
 } from "@/lib/push/client";
 import { DEFAULT_PUSH_PREFS, type PushPrefs } from "@/lib/push/types";
 import { GlassModal } from "@/components/ui/GlassModal";
-
-interface NotificationsModalProps {
-  open: boolean;
-  onClose: () => void;
-  onActiveChange?: (active: boolean) => void;
-}
 
 const emptySubscribe = () => () => {};
 
@@ -72,9 +68,13 @@ async function getFreshAccessToken(): Promise<string | null> {
 }
 
 function NotificationsModalContent({
+  isAutoPrompt,
   onActiveChange,
+  onDismissNow,
 }: {
+  isAutoPrompt: boolean;
   onActiveChange?: (active: boolean) => void;
+  onDismissNow: () => void;
 }) {
   const { user, isSupabaseEnabled } = useAuth();
   const { isIosSafari, isStandalone } = usePwaInstall();
@@ -309,6 +309,7 @@ function NotificationsModalContent({
       if (payload.prefs) {
         setPrefs(payload.prefs);
       }
+      clearPushPromptDismissed();
       onActiveChange?.(true);
       setFeedback({
         type: "success",
@@ -701,24 +702,55 @@ function NotificationsModalContent({
           <span>{feedback.text}</span>
         </div>
       )}
+
+      {/* Discreet dismiss button when auto-opened on first visit / after reset */}
+      {isAutoPrompt && !isDeviceActive && (
+        <div className="pt-2 border-t border-[var(--border-glass)] flex justify-end">
+          <button
+            type="button"
+            onClick={onDismissNow}
+            className="rounded-xl px-3.5 py-2 font-display text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+          >
+            Agora não
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-export function NotificationsModal({
-  open,
-  onClose,
-  onActiveChange,
-}: NotificationsModalProps) {
+export function NotificationsModal() {
+  const {
+    isNotificationsModalOpen,
+    isNotificationsAutoPrompt,
+    closeNotificationsModal,
+    pushActiveOnDevice,
+    setPushActiveOnDevice,
+  } = useCreativeLife();
+
+  const handleClose = () => {
+    closeNotificationsModal({
+      recordDismiss: isNotificationsAutoPrompt && !pushActiveOnDevice,
+    });
+  };
+
   return (
     <GlassModal
-      open={open}
-      onClose={onClose}
+      open={isNotificationsModalOpen}
+      onClose={handleClose}
       title="Notificações"
       description="Configure alertas de tarefas, hábitos e meta de água neste dispositivo."
       maxWidthClass="max-w-lg"
     >
-      {open && <NotificationsModalContent onActiveChange={onActiveChange} />}
+      {isNotificationsModalOpen && (
+        <NotificationsModalContent
+          isAutoPrompt={isNotificationsAutoPrompt}
+          onActiveChange={setPushActiveOnDevice}
+          onDismissNow={() =>
+            closeNotificationsModal({ recordDismiss: true })
+          }
+        />
+      )}
     </GlassModal>
   );
 }

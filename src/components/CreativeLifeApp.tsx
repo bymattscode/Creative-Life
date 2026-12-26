@@ -1,14 +1,21 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { useCookieConsent } from "@/context/CookieConsentContext";
 import {
   CreativeLifeProvider,
   useCreativeLife,
 } from "@/context/CreativeLifeContext";
 import { useTheme } from "@/context/ThemeContext";
+import { usePwaInstall } from "@/hooks/usePwaInstall";
+import {
+  getCurrentBrowserPushSubscription,
+  isPushPromptDismissedRecently,
+  isWebPushSupported,
+} from "@/lib/push/client";
 import { LandingPage } from "@/components/landing/LandingPage";
 import { AuthScreen } from "@/components/auth/AuthScreen";
 import { TopNav } from "@/components/layout/TopNav";
@@ -16,6 +23,7 @@ import { MobileDock } from "@/components/layout/MobileDock";
 import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { AccountSecurityModal } from "@/components/settings/AccountSecurityModal";
+import { NotificationsModal } from "@/components/settings/NotificationsModal";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { WeekModule } from "@/components/modules/WeekModule";
 import { HabitsModule } from "@/components/modules/HabitsModule";
@@ -143,6 +151,102 @@ function HydrationSkeleton({
   );
 }
 
+function NotificationsAutoPromptController() {
+  const { user, isSupabaseEnabled } = useAuth();
+  const { hasMadeChoice, isPreferencesOpen } = useCookieConsent();
+  const { isIosSafari, isStandalone } = usePwaInstall();
+  const {
+    isSandbox,
+    isSettingsOpen,
+    isAccountModalOpen,
+    isNotificationsModalOpen,
+    openNotificationsModal,
+    setPushActiveOnDevice,
+    pushPromptResetSeq,
+  } = useCreativeLife();
+
+  const promptedKeyRef = useRef<string | null>(null);
+  const userId = user?.id ?? null;
+
+  // Keep Settings status badge synchronized with browser PushManager state
+  useEffect(() => {
+    if (isSandbox || !isSupabaseEnabled || !userId) {
+      setPushActiveOnDevice(false);
+      return;
+    }
+
+    let cancelled = false;
+    getCurrentBrowserPushSubscription().then((sub) => {
+      if (!cancelled) {
+        setPushActiveOnDevice(Boolean(sub));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSandbox, isSupabaseEnabled, userId, pushPromptResetSeq, setPushActiveOnDevice]);
+
+  // Smoothly auto-open NotificationsModal (~1000ms) on first visit or after account reset
+  useEffect(() => {
+    if (isSandbox || !isSupabaseEnabled || !userId) return;
+    // Wait until cookie banner and preferences modal are closed
+    if (!hasMadeChoice || isPreferencesOpen) return;
+    // Do not overlap with any open modal
+    if (isSettingsOpen || isAccountModalOpen || isNotificationsModalOpen) return;
+
+    const cycleKey = `${userId}:${pushPromptResetSeq}`;
+    if (promptedKeyRef.current === cycleKey) return;
+
+    const needsIosInstall = isIosSafari && !isStandalone;
+    const supported = isWebPushSupported();
+    if (!supported && !needsIosInstall) return;
+    if (isPushPromptDismissedRecently()) return;
+
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      if (isPushPromptDismissedRecently()) return;
+
+      if (!needsIosInstall) {
+        if (
+          typeof window === "undefined" ||
+          !("Notification" in window) ||
+          Notification.permission !== "default"
+        ) {
+          return;
+        }
+        const existingSub = await getCurrentBrowserPushSubscription();
+        if (cancelled || existingSub) return;
+      }
+
+      promptedKeyRef.current = cycleKey;
+      openNotificationsModal({ autoPrompt: true });
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    isSandbox,
+    isSupabaseEnabled,
+    userId,
+    hasMadeChoice,
+    isPreferencesOpen,
+    isIosSafari,
+    isStandalone,
+    isSettingsOpen,
+    isAccountModalOpen,
+    isNotificationsModalOpen,
+    pushPromptResetSeq,
+    openNotificationsModal,
+  ]);
+
+  return null;
+}
+
 type PublicView = "landing" | "login" | "signup";
 
 function CreativeLifeShell() {
@@ -225,6 +329,8 @@ function CreativeLifeShell() {
         <MobileDock />
         <SettingsModal />
         <AccountSecurityModal />
+        <NotificationsModal />
+        <NotificationsAutoPromptController />
       </div>
     );
   };
