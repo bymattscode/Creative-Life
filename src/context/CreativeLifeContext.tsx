@@ -185,6 +185,31 @@ export interface CreativeLifeContextValue {
 
 const CreativeLifeContext = createContext<CreativeLifeContextValue | null>(null);
 
+const VALID_URL_MODULES = new Set<ModuleId>([
+  "overview",
+  "week",
+  "habits",
+  "goals",
+  "reading",
+  "notes",
+  "content",
+]);
+
+function readModuleFromUrl(): ModuleId | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const param = new URLSearchParams(window.location.search)
+      .get("module")
+      ?.trim() as ModuleId | undefined;
+    if (param && VALID_URL_MODULES.has(param)) {
+      return param;
+    }
+  } catch {
+    // Ignore malformed query
+  }
+  return null;
+}
+
 // Deterministic UTC placeholder state used strictly before client mount
 const SSR_FALLBACK_STATE: AppState = createEmptyState(
   new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
@@ -297,6 +322,17 @@ export function CreativeLifeProvider({
     syncRequestIdRef.current += 1;
 
     async function hydrate() {
+      const requestedModule = !sandboxMode ? readModuleFromUrl() : null;
+      const applyRequestedModule = (targetState: AppState) => {
+        if (
+          requestedModule &&
+          (requestedModule === "overview" ||
+            targetState.profile.enabledModules.includes(requestedModule))
+        ) {
+          setActiveModuleState(requestedModule);
+        }
+      };
+
       if (sandboxMode || targetHydrationKey === "sandbox") {
         await Promise.resolve();
         if (cancelled) return;
@@ -340,12 +376,14 @@ export function CreativeLifeProvider({
         if (cancelled) return;
         const now = new Date();
         const loaded = loadStateForKey(DEFAULT_STORAGE_KEY);
+        const resolvedLocal = loaded ?? createEmptyState(now);
         shouldPersistRef.current = false;
         isDirtyRef.current = false;
         lastCloudUpdatedAtRef.current = null;
         setCurrentDate(now);
         setTodayKey(toDateKey(now));
-        setState(loaded ?? createEmptyState(now));
+        setState(resolvedLocal);
+        applyRequestedModule(resolvedLocal);
         setSyncStatus("offline");
         setLastSyncedAt(null);
         setHydratedKey(targetHydrationKey);
@@ -365,6 +403,7 @@ export function CreativeLifeProvider({
         setCurrentDate(now);
         setTodayKey(toDateKey(now));
         setState(cloud.state);
+        applyRequestedModule(cloud.state);
         setSyncStatus("synced");
         setLastSyncedAt(cloud.updatedAt);
         setHydratedKey(targetHydrationKey);
@@ -388,6 +427,7 @@ export function CreativeLifeProvider({
           setCurrentDate(now);
           setTodayKey(toDateKey(now));
           setState(seedFromLocal);
+          applyRequestedModule(seedFromLocal);
 
           const migrated = await upsertCloudWorkspace(userId, seedFromLocal);
           if (cancelled) return;

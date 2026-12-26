@@ -268,6 +268,12 @@ export async function DELETE(request: Request) {
         },
       });
 
+      // Clean up push subscriptions first (ignore gracefully if migration not applied locally)
+      await adminClient
+        .from("push_subscriptions")
+        .delete()
+        .eq("user_id", verifiedUser.id);
+
       const { error: workspaceError } = await adminClient
         .from("user_workspace")
         .delete()
@@ -331,6 +337,12 @@ export async function DELETE(request: Request) {
         },
       },
     });
+
+    // Clean up push subscriptions under RLS (ignore gracefully if migration not applied locally)
+    await rlsClient
+      .from("push_subscriptions")
+      .delete()
+      .eq("user_id", verifiedUser.id);
 
     const { error: rlsDeleteError } = await rlsClient
       .from("user_workspace")

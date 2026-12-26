@@ -16,6 +16,10 @@ import {
   getUserStorageKey,
 } from "@/lib/storage";
 import {
+  getCurrentBrowserPushSubscription,
+  unsubscribeBrowserPush,
+} from "@/lib/push/client";
+import {
   evaluatePasswordStrength,
   PASSWORD_POLICY_ERROR,
   sanitizeDisplayName,
@@ -24,6 +28,28 @@ import { LEGAL_LAST_UPDATED } from "@/config/legal";
 
 const NEUTRAL_SIGNUP_CONFIRM_INFO =
   "Se este e-mail ainda não estiver cadastrado, enviamos um link de confirmação. Verifique sua caixa de entrada.";
+
+async function cleanupDevicePushSubscription(
+  accessToken?: string
+): Promise<void> {
+  try {
+    const browserSub = await getCurrentBrowserPushSubscription();
+    const endpoint = browserSub?.endpoint;
+    if (endpoint && accessToken) {
+      await fetch("/api/push/subscribe", {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ endpoint }),
+      }).catch(() => {});
+    }
+    await unsubscribeBrowserPush();
+  } catch {
+    // Best-effort cleanup; never block logout or account deletion
+  }
+}
 
 export interface AuthActionResult {
   ok: boolean;
@@ -619,6 +645,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       clearStateForKey(getUserStorageKey(activeUserId));
       clearStateForKey(DEFAULT_STORAGE_KEY);
+      await unsubscribeBrowserPush().catch(() => {});
 
       try {
         await supabase.auth.signOut();
@@ -651,6 +678,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
     const currentUserId = currentSessionUserId;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      await cleanupDevicePushSubscription(sessionData.session?.access_token);
+    } catch {
+      await cleanupDevicePushSubscription();
+    }
     if (currentUserId) {
       clearStateForKey(getUserStorageKey(currentUserId));
     }

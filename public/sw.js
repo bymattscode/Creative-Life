@@ -1,4 +1,4 @@
-const CACHE_NAME = "creative-life-static-v2";
+const CACHE_NAME = "creative-life-static-v3";
 
 const STATIC_ASSET_EXACT = new Set([
   "/logo-icon.png",
@@ -12,6 +12,23 @@ function isCacheableStaticPath(pathname) {
     pathname.startsWith("/icons/") ||
     STATIC_ASSET_EXACT.has(pathname)
   );
+}
+
+function sanitizeNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "/";
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return "/";
+  }
+  try {
+    const parsed = new URL(trimmed, self.location.origin);
+    if (parsed.origin !== self.location.origin) {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
 }
 
 self.addEventListener("install", () => {
@@ -109,4 +126,99 @@ self.addEventListener("fetch", (event) => {
       })
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  let title = "Creative Life";
+  let body = "Você tem um novo lembrete no Creative Life.";
+  let targetUrl = "/";
+  let tag = "creative-life-reminder";
+  let icon = "/icons/icon-192.png";
+  let badge = "/logo-icon.png";
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.title === "string" && parsed.title.trim()) {
+          title = parsed.title.trim().slice(0, 120);
+        }
+        if (typeof parsed.body === "string" && parsed.body.trim()) {
+          body = parsed.body.trim().slice(0, 320);
+        }
+        targetUrl = sanitizeNotificationUrl(parsed.url);
+        if (typeof parsed.tag === "string" && parsed.tag.trim()) {
+          tag = parsed.tag.trim().slice(0, 120);
+        }
+        if (typeof parsed.icon === "string" && parsed.icon.trim()) {
+          const safeIcon = sanitizeNotificationUrl(parsed.icon);
+          if (safeIcon !== "/") {
+            icon = safeIcon;
+          }
+        }
+        if (typeof parsed.badge === "string" && parsed.badge.trim()) {
+          const safeBadge = sanitizeNotificationUrl(parsed.badge);
+          if (safeBadge !== "/") {
+            badge = safeBadge;
+          }
+        }
+      }
+    } catch {
+      try {
+        const plain = event.data.text();
+        if (plain && plain.trim()) {
+          body = plain.trim().slice(0, 320);
+        }
+      } catch {
+        // Keep default fallback copy
+      }
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon,
+      badge,
+      tag,
+      data: { url: targetUrl },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  const targetPath = sanitizeNotificationUrl(event.notification.data?.url);
+  const fullTargetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (clientList) => {
+        for (const client of clientList) {
+          try {
+            const clientUrl = new URL(client.url);
+            if (clientUrl.origin === self.location.origin) {
+              if (
+                clientUrl.href !== fullTargetUrl &&
+                typeof client.navigate === "function"
+              ) {
+                await client.navigate(fullTargetUrl).catch(() => {});
+              }
+              if (typeof client.focus === "function") {
+                return client.focus();
+              }
+              return client;
+            }
+          } catch {
+            // Skip malformed client URL
+          }
+        }
+        if (typeof self.clients.openWindow === "function") {
+          return self.clients.openWindow(fullTargetUrl);
+        }
+        return undefined;
+      })
+  );
 });
