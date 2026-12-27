@@ -70,6 +70,7 @@ export interface TaskItem {
   checklist?: TaskChecklistItem[];
   recurrence?: TaskRecurrence;
   completedDates?: string[]; // Per-date completions for recurring tasks
+  googleEventId?: string;
 }
 
 export interface RoutineBlock {

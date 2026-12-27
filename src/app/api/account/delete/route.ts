@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getGoogleTokenRecord } from "@/lib/google-calendar/server";
 
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const IP_RATE_LIMIT_MAX = 5;
@@ -268,9 +269,35 @@ export async function DELETE(request: Request) {
         },
       });
 
-      // Clean up push subscriptions first (ignore gracefully if migration not applied locally)
+      // Clean up push subscriptions and revoke/delete Google Calendar tokens first
       await adminClient
         .from("push_subscriptions")
+        .delete()
+        .eq("user_id", verifiedUser.id);
+
+      const gcalTokenRecord = await getGoogleTokenRecord(
+        adminClient,
+        verifiedUser.id
+      );
+      const tokenToRevoke =
+        gcalTokenRecord?.refresh_token || gcalTokenRecord?.access_token;
+      if (tokenToRevoke) {
+        try {
+          await fetch("https://oauth2.googleapis.com/revoke", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({ token: tokenToRevoke }),
+            signal: AbortSignal.timeout(4000),
+          });
+        } catch {
+          // Best-effort OAuth revocation must never block account deletion
+        }
+      }
+
+      await adminClient
+        .from("google_calendar_tokens")
         .delete()
         .eq("user_id", verifiedUser.id);
 

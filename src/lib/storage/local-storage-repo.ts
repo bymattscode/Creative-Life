@@ -169,6 +169,10 @@ export function migrateState(raw: Partial<AppState>): AppState {
             (d): d is string => typeof d === "string"
           )
         : [],
+      googleEventId:
+        typeof entry.googleEventId === "string" && entry.googleEventId.trim()
+          ? entry.googleEventId.trim()
+          : undefined,
     };
   });
 

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
+import { AlertCircle, CalendarCheck2, X } from "lucide-react";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { useCookieConsent } from "@/context/CookieConsentContext";
 import {
@@ -249,10 +250,61 @@ function NotificationsAutoPromptController() {
 
 type PublicView = "landing" | "login" | "signup";
 
+interface GoogleCalendarToast {
+  type: "connected" | "error";
+  message: string;
+}
+
 function CreativeLifeShell() {
   const { user, isAuthLoading, isSupabaseEnabled } = useAuth();
-  const { state, isHydrated, activeModule } = useCreativeLife();
+  const {
+    state,
+    isHydrated,
+    activeModule,
+    setGoogleCalendarSyncEnabled,
+  } = useCreativeLife();
   const [publicView, setPublicView] = useState<PublicView>("landing");
+  const [gcalToast, setGcalToast] = useState<GoogleCalendarToast | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let cancelled = false;
+    let dismissTimer: number | null = null;
+
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      const url = new URL(window.location.href);
+      const statusParam = url.searchParams.get("gcal");
+      if (statusParam !== "connected" && statusParam !== "error") return;
+
+      url.searchParams.delete("gcal");
+      const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState({}, "", cleanUrl || "/");
+
+      if (statusParam === "connected") {
+        setGoogleCalendarSyncEnabled(true);
+        setGcalToast({
+          type: "connected",
+          message: "Google Agenda conectado com sucesso!",
+        });
+        dismissTimer = window.setTimeout(() => setGcalToast(null), 5000);
+      } else {
+        setGcalToast({
+          type: "error",
+          message:
+            "Não foi possível conectar o Google Agenda. Tente novamente.",
+        });
+        dismissTimer = window.setTimeout(() => setGcalToast(null), 6000);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (dismissTimer !== null) {
+        window.clearTimeout(dismissTimer);
+      }
+    };
+  }, [setGoogleCalendarSyncEnabled]);
 
   const isCheckingSession = isSupabaseEnabled && isAuthLoading;
   const isPublicUnauthenticated =
@@ -350,6 +402,52 @@ function CreativeLifeShell() {
       <AnimatePresence>
         {isLoading && (
           <HydrationSkeleton key="session-loader" label={loadingLabel} />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {gcalToast && (
+          <motion.div
+            key="gcal-toast"
+            role={gcalToast.type === "error" ? "alert" : "status"}
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-6 right-4 sm:right-6 z-50 flex max-w-sm items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-xl ${
+              gcalToast.type === "connected"
+                ? "border-[var(--accent-lime-border)] bg-white/92 dark:bg-[#0B0B10]/92 text-[var(--text-primary)]"
+                : "border-red-500/35 bg-white/92 dark:bg-[#0B0B10]/92 text-[var(--text-primary)]"
+            }`}
+          >
+            <span
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                gcalToast.type === "connected"
+                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                  : "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+              }`}
+            >
+              {gcalToast.type === "connected" ? (
+                <CalendarCheck2 className="h-4 w-4" />
+              ) : (
+                <AlertCircle className="h-4 w-4" />
+              )}
+            </span>
+
+            <p className="text-xs font-medium leading-snug text-[var(--text-primary)]">
+              {gcalToast.message}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setGcalToast(null)}
+              aria-label="Fechar aviso do Google Agenda"
+              className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
     </>

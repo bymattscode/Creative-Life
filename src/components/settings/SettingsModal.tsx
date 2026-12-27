@@ -24,6 +24,7 @@ import {
 } from "@/lib/storage";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
+import { GoogleCalendarSection } from "@/components/settings/GoogleCalendarSection";
 
 const ALL_MODULES: ModuleId[] = [
   "overview",
@@ -264,6 +265,9 @@ function SettingsModalContent() {
           </button>
         </div>
       )}
+
+      {/* Google Calendar Integration */}
+      {!isSandbox && <GoogleCalendarSection />}
 
       {/* Active Modules */}
       <div className="space-y-3 pt-5 border-t border-[var(--border-glass)]">

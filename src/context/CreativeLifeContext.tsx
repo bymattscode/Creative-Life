@@ -19,6 +19,7 @@ import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import {
   clearPushPromptDismissed,
+  getBrowserTimezone,
   getCurrentBrowserPushSubscription,
   markPushPromptDismissed,
   unsubscribeBrowserPush,
@@ -55,6 +56,21 @@ import {
 
 export type SyncStatus = "synced" | "saving" | "offline";
 
+export type GoogleCalendarSyncResult =
+  | {
+      ok: true;
+      created: number;
+      updated: number;
+      deleted: number;
+      syncedAt: string;
+    }
+  | {
+      ok: false;
+      error: string;
+      disconnected?: boolean;
+      busy?: boolean;
+    };
+
 function createId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -86,6 +102,11 @@ export interface CreativeLifeContextValue {
   pushActiveOnDevice: boolean;
   setPushActiveOnDevice: (active: boolean) => void;
   pushPromptResetSeq: number;
+  googleCalendarSyncEnabled: boolean;
+  setGoogleCalendarSyncEnabled: (enabled: boolean) => void;
+  applyGoogleEventIds: (taskEventIds: Record<string, string | null>) => void;
+  flushCloudWorkspaceNow: () => Promise<boolean>;
+  syncGoogleCalendarNow: () => Promise<GoogleCalendarSyncResult>;
   streakStats: StreakStats;
   activeWaterHabit: HabitDefinition | null;
 
@@ -270,6 +291,8 @@ export function CreativeLifeProvider({
     useState(false);
   const [pushActiveOnDevice, setPushActiveOnDevice] = useState(false);
   const [pushPromptResetSeq, setPushPromptResetSeq] = useState(0);
+  const [googleCalendarSyncEnabled, setGoogleCalendarSyncEnabled] =
+    useState(false);
 
   const openNotificationsModal = useCallback(
     (options?: { autoPrompt?: boolean }) => {
@@ -293,7 +316,8 @@ export function CreativeLifeProvider({
   const isHydrated =
     targetHydrationKey !== null && hydratedKey === targetHydrationKey;
 
-  const shouldPersistRef = useRef(false);
+  const userMutationSeqRef = useRef(0);
+  const lastPersistedSeqRef = useRef(0);
   const isDirtyRef = useRef(false);
   const debounceTimerRef = useRef<number | null>(null);
   const latestStateRef = useRef<AppState>(state);
@@ -317,13 +341,13 @@ export function CreativeLifeProvider({
   }, []);
 
   const flushCloudSync = useCallback(
-    async (targetUserId: string, snapshot: AppState) => {
-      if (sandboxMode || !isSupabaseEnabled || !targetUserId) return;
+    async (targetUserId: string, snapshot: AppState): Promise<boolean> => {
+      if (sandboxMode || !isSupabaseEnabled || !targetUserId) return false;
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         isDirtyRef.current = true;
         setSyncStatus("offline");
-        return;
+        return false;
       }
 
       const requestId = ++syncRequestIdRef.current;
@@ -335,21 +359,76 @@ export function CreativeLifeProvider({
         activeUserIdRef.current !== targetUserId ||
         syncRequestIdRef.current !== requestId
       ) {
-        return;
+        return false;
       }
 
       if (result.error) {
         isDirtyRef.current = true;
         setSyncStatus("offline");
-        return;
+        return false;
       }
 
       isDirtyRef.current = false;
       lastCloudUpdatedAtRef.current = result.updatedAt;
       setLastSyncedAt(result.updatedAt);
       setSyncStatus("synced");
+      return true;
     },
     [isSupabaseEnabled, sandboxMode]
+  );
+
+  const flushCloudWorkspaceNow = useCallback(async (): Promise<boolean> => {
+    if (sandboxMode || !isSupabaseEnabled || !userId) return false;
+    cancelPendingCloudSync();
+    return flushCloudSync(userId, latestStateRef.current);
+  }, [
+    sandboxMode,
+    isSupabaseEnabled,
+    userId,
+    cancelPendingCloudSync,
+    flushCloudSync,
+  ]);
+
+  const applyGoogleEventIds = useCallback(
+    (taskEventIds: Record<string, string | null>) => {
+      if (sandboxMode || !taskEventIds) return;
+      const entries = Object.keys(taskEventIds);
+      if (entries.length === 0) return;
+
+      // Never touch userMutationSeqRef/lastPersistedSeqRef so pending user edits are preserved
+      setState((prev) => {
+        let changed = false;
+        const nextTasks = prev.tasks.map((task) => {
+          if (!Object.prototype.hasOwnProperty.call(taskEventIds, task.id)) {
+            return task;
+          }
+          const rawValue = taskEventIds[task.id];
+          const normalized =
+            typeof rawValue === "string" && rawValue.trim()
+              ? rawValue.trim()
+              : undefined;
+          if (task.googleEventId === normalized) {
+            return task;
+          }
+          changed = true;
+          return {
+            ...task,
+            googleEventId: normalized,
+          };
+        });
+
+        if (!changed) return prev;
+        const nextState: AppState = {
+          ...prev,
+          tasks: nextTasks,
+        };
+        if (activeUserIdRef.current) {
+          saveStateForKey(nextState, getUserStorageKey(activeUserIdRef.current));
+        }
+        return nextState;
+      });
+    },
+    [sandboxMode]
   );
 
   // Hydrate workspace from sandbox demo, Supabase (with local cache fallback/migration), or localStorage
@@ -376,7 +455,7 @@ export function CreativeLifeProvider({
         await Promise.resolve();
         if (cancelled) return;
         const now = new Date();
-        shouldPersistRef.current = false;
+        lastPersistedSeqRef.current = userMutationSeqRef.current;
         isDirtyRef.current = false;
         lastCloudUpdatedAtRef.current = null;
         setCurrentDate(now);
@@ -397,7 +476,7 @@ export function CreativeLifeProvider({
         await Promise.resolve();
         if (cancelled) return;
         const now = new Date();
-        shouldPersistRef.current = false;
+        lastPersistedSeqRef.current = userMutationSeqRef.current;
         isDirtyRef.current = false;
         lastCloudUpdatedAtRef.current = null;
         setCurrentDate(now);
@@ -411,6 +490,7 @@ export function CreativeLifeProvider({
         setIsNotificationsModalOpen(false);
         setIsNotificationsAutoPrompt(false);
         setPushActiveOnDevice(false);
+        setGoogleCalendarSyncEnabled(false);
         setHydratedKey(targetHydrationKey);
         return;
       }
@@ -421,7 +501,7 @@ export function CreativeLifeProvider({
         const now = new Date();
         const loaded = loadStateForKey(DEFAULT_STORAGE_KEY);
         const resolvedLocal = loaded ?? createEmptyState(now);
-        shouldPersistRef.current = false;
+        lastPersistedSeqRef.current = userMutationSeqRef.current;
         isDirtyRef.current = false;
         lastCloudUpdatedAtRef.current = null;
         setCurrentDate(now);
@@ -441,7 +521,7 @@ export function CreativeLifeProvider({
 
       if (!cloud.error && cloud.state) {
         saveStateForKey(cloud.state, userCacheKey);
-        shouldPersistRef.current = false;
+        lastPersistedSeqRef.current = userMutationSeqRef.current;
         isDirtyRef.current = false;
         lastCloudUpdatedAtRef.current = cloud.updatedAt;
         setCurrentDate(now);
@@ -467,7 +547,7 @@ export function CreativeLifeProvider({
           if (usedLegacySeed) {
             clearStateForKey(DEFAULT_STORAGE_KEY);
           }
-          shouldPersistRef.current = false;
+          lastPersistedSeqRef.current = userMutationSeqRef.current;
           setCurrentDate(now);
           setTodayKey(toDateKey(now));
           setState(seedFromLocal);
@@ -494,7 +574,7 @@ export function CreativeLifeProvider({
         if (authDisplayName) {
           fresh.profile.name = authDisplayName;
         }
-        shouldPersistRef.current = false;
+        lastPersistedSeqRef.current = userMutationSeqRef.current;
         isDirtyRef.current = false;
         lastCloudUpdatedAtRef.current = null;
         setCurrentDate(now);
@@ -512,7 +592,7 @@ export function CreativeLifeProvider({
       if (!cached && authDisplayName) {
         fallbackState.profile.name = authDisplayName;
       }
-      shouldPersistRef.current = false;
+      lastPersistedSeqRef.current = userMutationSeqRef.current;
       isDirtyRef.current = false;
       setCurrentDate(now);
       setTodayKey(toDateKey(now));
@@ -539,8 +619,12 @@ export function CreativeLifeProvider({
   // Persist immediately to localStorage + 800ms debounced cloud upsert
   useEffect(() => {
     if (sandboxMode) return;
-    if (!isHydrated || !shouldPersistRef.current) return;
+    if (!isHydrated || userMutationSeqRef.current <= lastPersistedSeqRef.current) {
+      return;
+    }
     if (isSupabaseEnabled && !userId) return;
+
+    lastPersistedSeqRef.current = userMutationSeqRef.current;
 
     const storageKey = userId
       ? getUserStorageKey(userId)
@@ -665,7 +749,7 @@ export function CreativeLifeProvider({
           (!lastCloudUpdatedAtRef.current ||
             cloud.updatedAt > lastCloudUpdatedAtRef.current)
         ) {
-          shouldPersistRef.current = false;
+          lastPersistedSeqRef.current = userMutationSeqRef.current;
           lastCloudUpdatedAtRef.current = cloud.updatedAt;
           saveStateForKey(cloud.state, getUserStorageKey(userId));
           setState(cloud.state);
@@ -684,6 +768,332 @@ export function CreativeLifeProvider({
     };
   }, [sandboxMode, isHydrated, isSupabaseEnabled, userId]);
 
+  // Load initial Google Calendar auto-sync preference for authenticated cloud users
+  useEffect(() => {
+    if (sandboxMode || !isHydrated || !isSupabaseEnabled || !userId || !supabase) {
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          setGoogleCalendarSyncEnabled(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const client = supabase;
+    let cancelled = false;
+
+    async function loadGoogleCalendarStatus() {
+      try {
+        const {
+          data: { session },
+        } = await client.auth.getSession();
+        if (cancelled || !session?.access_token) return;
+
+        const response = await fetch("/api/google-calendar/status", {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          cache: "no-store",
+        });
+
+        if (cancelled || !response.ok) return;
+        const payload = (await response.json()) as {
+          ok?: boolean;
+          connected?: boolean;
+          syncEnabled?: boolean;
+        };
+        if (cancelled) return;
+        setGoogleCalendarSyncEnabled(
+          Boolean(payload?.ok && payload?.connected && payload?.syncEnabled)
+        );
+      } catch {
+        // Ignore silent status check errors
+      }
+    }
+
+    void loadGoogleCalendarStatus();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sandboxMode, isHydrated, isSupabaseEnabled, userId]);
+
+  // Lightweight signature of tasks excluding googleEventId to avoid sync loops
+  const gcalTasksSignature = useMemo(() => {
+    return state.tasks
+      .map((t) =>
+        [
+          t.id,
+          t.title,
+          t.dateKey,
+          t.time ?? "",
+          t.completed ? "1" : "0",
+          t.description ?? "",
+          JSON.stringify(t.recurrence ?? null),
+          JSON.stringify(t.checklist ?? []),
+        ].join("|")
+      )
+      .join("\n");
+  }, [state.tasks]);
+
+  const lastObservedGcalSignatureRef = useRef<string | null>(null);
+  const lastObservedGcalUserRef = useRef<string | null>(null);
+  const lastObservedGcalMutationSeqRef = useRef(0);
+  const gcalAutoSyncTimerRef = useRef<number | null>(null);
+  const gcalSyncInFlightRef = useRef(false);
+  const gcalPendingResyncRef = useRef(false);
+  const gcalSyncEnabledRef = useRef(googleCalendarSyncEnabled);
+  const runGoogleCalendarSyncRef = useRef<
+    ((options?: { forceFlush?: boolean }) => Promise<GoogleCalendarSyncResult>) | null
+  >(null);
+
+  useEffect(() => {
+    gcalSyncEnabledRef.current = googleCalendarSyncEnabled;
+  }, [googleCalendarSyncEnabled]);
+
+  const runGoogleCalendarSync = useCallback(
+    async (options?: {
+      forceFlush?: boolean;
+    }): Promise<GoogleCalendarSyncResult> => {
+      if (sandboxMode || !isSupabaseEnabled || !userId || !supabase) {
+        return {
+          ok: false,
+          error: "Conta na nuvem indisponível para sincronizar.",
+        };
+      }
+
+      if (gcalSyncInFlightRef.current) {
+        if (!options?.forceFlush) {
+          gcalPendingResyncRef.current = true;
+        }
+        return {
+          ok: false,
+          error: "Uma sincronização já está em andamento. Aguarde um instante.",
+          busy: true,
+        };
+      }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        return {
+          ok: false,
+          error: "Sem conexão com a internet no momento.",
+        };
+      }
+
+      if (gcalAutoSyncTimerRef.current !== null) {
+        window.clearTimeout(gcalAutoSyncTimerRef.current);
+        gcalAutoSyncTimerRef.current = null;
+      }
+
+      const client = supabase;
+      const targetUserId = userId;
+      gcalSyncInFlightRef.current = true;
+
+      try {
+        if (
+          options?.forceFlush ||
+          isDirtyRef.current ||
+          debounceTimerRef.current !== null
+        ) {
+          const flushed = await flushCloudWorkspaceNow();
+          if (activeUserIdRef.current !== targetUserId) {
+            return {
+              ok: false,
+              error: "Sessão alterada durante a sincronização.",
+            };
+          }
+          if (!flushed && !options?.forceFlush) {
+            return {
+              ok: false,
+              error: "Não foi possível salvar suas alterações antes do sync.",
+            };
+          }
+        }
+
+        const {
+          data: { session },
+        } = await client.auth.getSession();
+
+        if (
+          !session?.access_token ||
+          activeUserIdRef.current !== targetUserId
+        ) {
+          return {
+            ok: false,
+            error: "Sessão expirada. Entre novamente para sincronizar.",
+          };
+        }
+
+        const response = await fetch("/api/google-calendar/sync", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ timezone: getBrowserTimezone() }),
+          cache: "no-store",
+        });
+
+        if (activeUserIdRef.current !== targetUserId) {
+          return {
+            ok: false,
+            error: "Sessão alterada durante a sincronização.",
+          };
+        }
+
+        const payload = (await response.json().catch(() => ({}))) as {
+          ok?: boolean;
+          created?: number;
+          updated?: number;
+          deleted?: number;
+          syncedAt?: string;
+          taskEventIds?: Record<string, string | null>;
+          error?: string;
+        };
+
+        if (!response.ok || !payload.ok) {
+          if (response.status === 404) {
+            setGoogleCalendarSyncEnabled(false);
+            return {
+              ok: false,
+              error:
+                payload.error ||
+                "Google Agenda não está conectado nesta conta.",
+              disconnected: true,
+            };
+          }
+          return {
+            ok: false,
+            error:
+              payload.error ||
+              "Não foi possível sincronizar com o Google Agenda.",
+          };
+        }
+
+        if (payload.taskEventIds && typeof payload.taskEventIds === "object") {
+          applyGoogleEventIds(payload.taskEventIds);
+        }
+
+        return {
+          ok: true,
+          created: Number(payload.created ?? 0),
+          updated: Number(payload.updated ?? 0),
+          deleted: Number(payload.deleted ?? 0),
+          syncedAt:
+            typeof payload.syncedAt === "string"
+              ? payload.syncedAt
+              : new Date().toISOString(),
+        };
+      } catch {
+        return {
+          ok: false,
+          error: "Erro de conexão durante a sincronização.",
+        };
+      } finally {
+        gcalSyncInFlightRef.current = false;
+
+        if (gcalPendingResyncRef.current) {
+          gcalPendingResyncRef.current = false;
+          if (
+            activeUserIdRef.current === targetUserId &&
+            gcalSyncEnabledRef.current
+          ) {
+            if (gcalAutoSyncTimerRef.current !== null) {
+              window.clearTimeout(gcalAutoSyncTimerRef.current);
+            }
+            gcalAutoSyncTimerRef.current = window.setTimeout(() => {
+              gcalAutoSyncTimerRef.current = null;
+              void runGoogleCalendarSyncRef.current?.({ forceFlush: false });
+            }, 2000);
+          }
+        }
+      }
+    },
+    [
+      sandboxMode,
+      isSupabaseEnabled,
+      userId,
+      flushCloudWorkspaceNow,
+      applyGoogleEventIds,
+    ]
+  );
+
+  useEffect(() => {
+    runGoogleCalendarSyncRef.current = runGoogleCalendarSync;
+  }, [runGoogleCalendarSync]);
+
+  const syncGoogleCalendarNow = useCallback(async () => {
+    return runGoogleCalendarSync({ forceFlush: true });
+  }, [runGoogleCalendarSync]);
+
+  // Background debounced (~2s) auto-sync to Google Calendar when tasks mutate
+  useEffect(() => {
+    if (gcalAutoSyncTimerRef.current !== null) {
+      window.clearTimeout(gcalAutoSyncTimerRef.current);
+      gcalAutoSyncTimerRef.current = null;
+    }
+
+    if (sandboxMode || !isHydrated || !isSupabaseEnabled || !userId || !supabase) {
+      lastObservedGcalSignatureRef.current = null;
+      lastObservedGcalUserRef.current = null;
+      lastObservedGcalMutationSeqRef.current = userMutationSeqRef.current;
+      gcalPendingResyncRef.current = false;
+      return;
+    }
+
+    if (
+      lastObservedGcalUserRef.current !== userId ||
+      lastObservedGcalSignatureRef.current === null
+    ) {
+      lastObservedGcalUserRef.current = userId;
+      lastObservedGcalSignatureRef.current = gcalTasksSignature;
+      lastObservedGcalMutationSeqRef.current = userMutationSeqRef.current;
+      return;
+    }
+
+    if (gcalTasksSignature === lastObservedGcalSignatureRef.current) {
+      return;
+    }
+
+    const hadUserMutation =
+      userMutationSeqRef.current > lastObservedGcalMutationSeqRef.current;
+    lastObservedGcalSignatureRef.current = gcalTasksSignature;
+    lastObservedGcalMutationSeqRef.current = userMutationSeqRef.current;
+
+    if (!googleCalendarSyncEnabled || !hadUserMutation) {
+      return;
+    }
+
+    if (gcalSyncInFlightRef.current) {
+      gcalPendingResyncRef.current = true;
+      return;
+    }
+
+    gcalAutoSyncTimerRef.current = window.setTimeout(() => {
+      gcalAutoSyncTimerRef.current = null;
+      void runGoogleCalendarSync({ forceFlush: false });
+    }, 2000);
+
+    return () => {
+      if (gcalAutoSyncTimerRef.current !== null) {
+        window.clearTimeout(gcalAutoSyncTimerRef.current);
+        gcalAutoSyncTimerRef.current = null;
+      }
+    };
+  }, [
+    sandboxMode,
+    isHydrated,
+    isSupabaseEnabled,
+    userId,
+    gcalTasksSignature,
+    googleCalendarSyncEnabled,
+    runGoogleCalendarSync,
+  ]);
+
   const markPendingCloudStatus = useCallback(() => {
     if (sandboxMode || !isSupabaseEnabled || !userId) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -696,7 +1106,7 @@ export function CreativeLifeProvider({
   const commitState = useCallback(
     (updater: (prev: AppState) => AppState) => {
       syncRequestIdRef.current += 1;
-      shouldPersistRef.current = true;
+      userMutationSeqRef.current += 1;
       markPendingCloudStatus();
       setState((prev) => updater(prev));
     },
@@ -737,14 +1147,14 @@ export function CreativeLifeProvider({
     (payload: OnboardingPayload) => {
       const next = createInitialStateFromOnboarding(payload, new Date());
       syncRequestIdRef.current += 1;
-      shouldPersistRef.current = true;
+      userMutationSeqRef.current += 1;
       latestStateRef.current = next;
       markPendingCloudStatus();
       setState(next);
       setActiveModuleState("overview");
 
       if (!sandboxMode && isSupabaseEnabled && userId) {
-        shouldPersistRef.current = false;
+        lastPersistedSeqRef.current = userMutationSeqRef.current;
         saveStateForKey(next, getUserStorageKey(userId));
         cancelPendingCloudSync();
         void flushCloudSync(userId, next);
@@ -1532,7 +1942,7 @@ export function CreativeLifeProvider({
     const now = new Date();
     setCurrentDate(now);
     setTodayKey(toDateKey(now));
-    shouldPersistRef.current = false;
+    lastPersistedSeqRef.current = userMutationSeqRef.current;
     setState(createDemoState(now));
     setActiveModuleState("overview");
     setIsSettingsOpen(false);
@@ -1551,7 +1961,7 @@ export function CreativeLifeProvider({
     setTodayKey(toDateKey(now));
     const demo = createDemoState(now);
     syncRequestIdRef.current += 1;
-    shouldPersistRef.current = true;
+    userMutationSeqRef.current += 1;
     markPendingCloudStatus();
     setState(demo);
     setActiveModuleState("overview");
@@ -1572,7 +1982,11 @@ export function CreativeLifeProvider({
       : DEFAULT_STORAGE_KEY;
     clearStateForKey(storageKey);
     syncRequestIdRef.current += 1;
-    shouldPersistRef.current = Boolean(isSupabaseEnabled && userId);
+    if (isSupabaseEnabled && userId) {
+      userMutationSeqRef.current += 1;
+    } else {
+      lastPersistedSeqRef.current = userMutationSeqRef.current;
+    }
     markPendingCloudStatus();
     clearPushPromptDismissed();
     try {
@@ -1651,6 +2065,11 @@ export function CreativeLifeProvider({
       pushActiveOnDevice,
       setPushActiveOnDevice,
       pushPromptResetSeq,
+      googleCalendarSyncEnabled,
+      setGoogleCalendarSyncEnabled,
+      applyGoogleEventIds,
+      flushCloudWorkspaceNow,
+      syncGoogleCalendarNow,
       streakStats,
       activeWaterHabit,
       completeOnboarding,
@@ -1719,6 +2138,10 @@ export function CreativeLifeProvider({
       closeNotificationsModal,
       pushActiveOnDevice,
       pushPromptResetSeq,
+      googleCalendarSyncEnabled,
+      applyGoogleEventIds,
+      flushCloudWorkspaceNow,
+      syncGoogleCalendarNow,
       streakStats,
       activeWaterHabit,
       completeOnboarding,
