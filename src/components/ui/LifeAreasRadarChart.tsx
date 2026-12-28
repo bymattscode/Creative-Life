@@ -207,6 +207,9 @@ export function LifeAreasRadarChart({
             const vertex = polarToCartesian(angles[idx], radius * ratio);
             const labelPos = polarToCartesian(angles[idx], labelRadius);
             const isFocused = focusedArea === d.area;
+            const vertexStrokeColor =
+              GOAL_CATEGORY_COLOR_CLASSES[d.color]?.stroke ??
+              "var(--accent-lime-fill)";
 
             let textAnchor: "start" | "middle" | "end" = "middle";
             let labelX = labelPos.x;
@@ -265,7 +268,7 @@ export function LifeAreasRadarChart({
                         stiffness: 260,
                         damping: 22,
                       }}
-                      fill="var(--accent-lime-fill)"
+                      fill={vertexStrokeColor}
                       stroke="var(--bg-canvas)"
                       strokeWidth="2"
                     />

@@ -112,12 +112,18 @@ export interface HabitDefinition {
 export type HabitLogMap = Record<string, Record<string, number>>;
 
 export type GoalCategoryColor =
-  | "purple"
   | "lime"
   | "emerald"
+  | "cyan"
   | "sky"
+  | "indigo"
+  | "purple"
+  | "fuchsia"
+  | "rose"
+  | "red"
+  | "orange"
   | "amber"
-  | "rose";
+  | "slate";
 
 export interface GoalCategoryItem {
   id: string;
@@ -322,41 +328,88 @@ export const DEFAULT_GOAL_CATEGORIES: GoalCategoryItem[] = [
 
 export const GOAL_CATEGORY_COLOR_CLASSES: Record<
   GoalCategoryColor,
-  { dot: string; badge: string; label: string }
+  { dot: string; badge: string; label: string; stroke: string }
 > = {
-  purple: {
-    dot: "bg-[#7C3AED]",
-    badge:
-      "border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]",
-    label: "Roxo",
-  },
   lime: {
     dot: "bg-[var(--accent-lime-fill)]",
     badge:
       "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]",
     label: "Lima",
+    stroke: "#B8FF00",
   },
   emerald: {
     dot: "bg-emerald-400",
     badge:
       "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
     label: "Esmeralda",
+    stroke: "#34D399",
+  },
+  cyan: {
+    dot: "bg-cyan-400",
+    badge:
+      "border-cyan-500/30 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300",
+    label: "Turquesa",
+    stroke: "#22D3EE",
   },
   sky: {
     dot: "bg-sky-400",
     badge: "border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300",
     label: "Azul",
+    stroke: "#38BDF8",
+  },
+  indigo: {
+    dot: "bg-indigo-400",
+    badge:
+      "border-indigo-500/30 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300",
+    label: "Índigo",
+    stroke: "#818CF8",
+  },
+  purple: {
+    dot: "bg-[#7C3AED]",
+    badge:
+      "border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]",
+    label: "Roxo",
+    stroke: "#A78BFA",
+  },
+  fuchsia: {
+    dot: "bg-fuchsia-400",
+    badge:
+      "border-fuchsia-500/30 bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300",
+    label: "Magenta",
+    stroke: "#E879F9",
+  },
+  rose: {
+    dot: "bg-rose-400",
+    badge: "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+    label: "Rosa",
+    stroke: "#FB7185",
+  },
+  red: {
+    dot: "bg-red-400",
+    badge: "border-red-500/30 bg-red-500/12 text-red-700 dark:text-red-300",
+    label: "Vermelho",
+    stroke: "#F87171",
+  },
+  orange: {
+    dot: "bg-orange-400",
+    badge:
+      "border-orange-500/30 bg-orange-500/12 text-orange-700 dark:text-orange-300",
+    label: "Laranja",
+    stroke: "#FB923C",
   },
   amber: {
     dot: "bg-amber-400",
     badge:
       "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300",
     label: "Âmbar",
+    stroke: "#FBBF24",
   },
-  rose: {
-    dot: "bg-rose-400",
-    badge: "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300",
-    label: "Rosa",
+  slate: {
+    dot: "bg-slate-400",
+    badge:
+      "border-slate-500/30 bg-slate-500/12 text-slate-700 dark:text-slate-300",
+    label: "Ardósia",
+    stroke: "#94A3B8",
   },
 };
 

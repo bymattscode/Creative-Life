@@ -12,6 +12,8 @@ interface GlassModalProps {
   title: string;
   description?: string;
   maxWidthClass?: string;
+  footer?: React.ReactNode;
+  bodyClassName?: string;
   children: React.ReactNode;
 }
 
@@ -23,6 +25,8 @@ export function GlassModal({
   title,
   description,
   maxWidthClass = "max-w-xl",
+  footer,
+  bodyClassName = "",
   children,
 }: GlassModalProps) {
   const titleId = useId();
@@ -84,9 +88,9 @@ export function GlassModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
-            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col rounded-t-3xl sm:rounded-3xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] shadow-2xl outline-none`}
+            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] shadow-2xl outline-none`}
           >
-            <div className="flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-[var(--border-glass)]">
+            <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-[var(--border-glass)]">
               <div className="min-w-0">
                 <h2
                   id={titleId}
@@ -110,7 +114,17 @@ export function GlassModal({
               </button>
             </div>
 
-            <div className="overflow-y-auto px-5 sm:px-6 py-5">{children}</div>
+            <div
+              className={`flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 ${footer ? "pb-4" : ""} ${bodyClassName}`}
+            >
+              {children}
+            </div>
+
+            {footer && (
+              <div className="shrink-0 border-t border-black/[0.08] dark:border-white/10 bg-white dark:bg-[#0B0D13] px-5 sm:px-6 py-3.5">
+                {footer}
+              </div>
+            )}
           </motion.div>
         </div>
       )}

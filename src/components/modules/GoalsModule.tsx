@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   CheckSquare,
   ChevronDown,
-  Clock,
   Edit3,
   Plus,
   SlidersHorizontal,
@@ -45,12 +44,18 @@ import {
 import { ProgressRing } from "@/components/ui/ProgressRing";
 
 const CATEGORY_COLOR_OPTIONS: GoalCategoryColor[] = [
-  "purple",
   "lime",
   "emerald",
+  "cyan",
   "sky",
-  "amber",
+  "indigo",
+  "purple",
+  "fuchsia",
   "rose",
+  "red",
+  "orange",
+  "amber",
+  "slate",
 ];
 
 type AreaFilter = "all" | GoalArea;
@@ -59,6 +64,7 @@ type GoalSortMode = "urgent" | "lowest_progress" | "recent";
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MS_PER_DAY = 86_400_000;
+const GOAL_EDITOR_FORM_ID = "goal-editor-form";
 
 function diffDateKeys(fromKey: string, toKey: string): number {
   const fromMs = parseDateKey(fromKey).getTime();
@@ -171,8 +177,7 @@ function getCountdownInfo(
 
 const COUNTDOWN_TONE_CLASSES: Record<CountdownBadgeInfo["tone"], string> = {
   done: "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]",
-  overdue:
-    "border-red-500/35 bg-red-500/12 text-red-700 dark:text-red-300",
+  overdue: "border-red-500/35 bg-red-500/12 text-red-700 dark:text-red-300",
   today:
     "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300",
   soon: "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300",
@@ -180,8 +185,8 @@ const COUNTDOWN_TONE_CLASSES: Record<CountdownBadgeInfo["tone"], string> = {
     "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]",
 };
 
-interface GoalFormModalProps {
-  open: boolean;
+interface GoalFormContentProps {
+  formId: string;
   editingGoal: Goal2027 | null;
   todayKey: string;
   goalCategories: GoalCategoryItem[];
@@ -194,18 +199,17 @@ interface GoalFormModalProps {
     payload: Omit<Goal2027, "id" | "createdAt">,
     editingId?: string
   ) => void;
-  onDelete?: (id: string) => void;
 }
 
 function GoalFormContent({
+  formId,
   editingGoal,
   todayKey,
   goalCategories,
   onAddCategory,
   onClose,
   onSave,
-  onDelete,
-}: Omit<GoalFormModalProps, "open">) {
+}: GoalFormContentProps) {
   const defaultArea = goalCategories[0]?.id ?? "pessoal";
   const initialHorizon: GoalHorizon = editingGoal
     ? editingGoal.horizon ?? inferGoalHorizon(editingGoal, todayKey)
@@ -218,7 +222,11 @@ function GoalFormContent({
   const [description, setDescription] = useState(
     editingGoal?.description ?? ""
   );
-  const [area, setArea] = useState<GoalArea>(editingGoal?.area ?? defaultArea);
+  const [area, setArea] = useState<GoalArea>(
+    editingGoal && goalCategories.some((c) => c.id === editingGoal.area)
+      ? editingGoal.area
+      : defaultArea
+  );
   const [progress, setProgress] = useState(editingGoal?.progress ?? 0);
   const [horizon, setHorizon] = useState<GoalHorizon>(initialHorizon);
   const [targetDate, setTargetDate] = useState(initialDate);
@@ -276,17 +284,38 @@ function GoalFormContent({
     setMilestoneDraft("");
   };
 
+  const handleUpdateMilestoneTitle = (milestoneId: string, nextTitle: string) => {
+    setMilestones((prev) =>
+      prev.map((m) => (m.id === milestoneId ? { ...m, title: nextTitle } : m))
+    );
+  };
+
+  const handleToggleMilestoneDraft = (milestoneId: string) => {
+    setMilestones((prev) =>
+      prev.map((m) =>
+        m.id === milestoneId ? { ...m, completed: !m.completed } : m
+      )
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
+
+    const cleanedMilestones = milestones
+      .map((m) => ({ ...m, title: m.title.trim() }))
+      .filter((m) => m.title.length > 0);
+
     const computedProgress =
-      milestones.length > 0
+      cleanedMilestones.length > 0
         ? Math.round(
-            (milestones.filter((m) => m.completed).length / milestones.length) *
+            (cleanedMilestones.filter((m) => m.completed).length /
+              cleanedMilestones.length) *
               100
           )
         : progress;
+
     onSave(
       {
         title: cleanTitle,
@@ -295,7 +324,7 @@ function GoalFormContent({
         progress: computedProgress,
         targetDate: targetDate || undefined,
         horizon,
-        milestones,
+        milestones: cleanedMilestones,
       },
       editingGoal?.id
     );
@@ -310,7 +339,7 @@ function GoalFormContent({
   ];
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label
           htmlFor="goal-title"
@@ -373,7 +402,7 @@ function GoalFormContent({
         />
 
         {creatingArea && (
-          <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3 space-y-2.5">
+          <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3 space-y-2.5 overflow-x-hidden">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -402,7 +431,10 @@ function GoalFormContent({
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-[var(--text-secondary)] mr-0.5">
+                Cor:
+              </span>
               {CATEGORY_COLOR_OPTIONS.map((colorKey) => {
                 const style = GOAL_CATEGORY_COLOR_CLASSES[colorKey];
                 const selected = newAreaColor === colorKey;
@@ -410,18 +442,16 @@ function GoalFormContent({
                   <button
                     key={colorKey}
                     type="button"
+                    title={style.label}
+                    aria-label={`Selecionar cor ${style.label}`}
                     onClick={() => setNewAreaColor(colorKey)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform cursor-pointer ${
                       selected
-                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                        : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        ? "border-[var(--text-primary)] scale-110"
+                        : "border-transparent opacity-70 hover:opacity-100"
                     }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`h-2 w-2 shrink-0 rounded-full ${style.dot}`}
-                    />
-                    <span className="truncate">{style.label}</span>
+                    <span className={`h-3.5 w-3.5 rounded-full ${style.dot}`} />
                   </button>
                 );
               })}
@@ -539,11 +569,18 @@ function GoalFormContent({
         </div>
       )}
 
-      {/* Milestones Editor */}
+      {/* Milestones Editor (inline editable text + completion indicator + delete) */}
       <div className="space-y-2.5 pt-2 border-t border-[var(--border-glass)]">
-        <label className="block text-xs font-medium text-[var(--text-primary)]">
-          Marcos e submetas (opcional)
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="block text-xs font-medium text-[var(--text-primary)]">
+            Marcos e submetas (opcional)
+          </label>
+          {milestones.length > 0 && (
+            <span className="text-[11px] text-[var(--text-secondary)]">
+              Clique no texto para editar
+            </span>
+          )}
+        </div>
 
         <div className="flex gap-2">
           <input
@@ -568,64 +605,67 @@ function GoalFormContent({
           </button>
         </div>
 
-        <div className="space-y-1.5 max-h-40 overflow-y-auto">
-          {milestones.map((m) => (
-            <div
-              key={m.id}
-              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2"
-            >
-              <span className="text-xs text-[var(--text-primary)] truncate">
-                {m.title}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setMilestones((prev) =>
-                    prev.filter((item) => item.id !== m.id)
-                  )
-                }
-                aria-label={`Remover marco ${m.title}`}
-                className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer shrink-0"
+        {milestones.length > 0 && (
+          <div className="space-y-1.5">
+            {milestones.map((m) => (
+              <div
+                key={m.id}
+                className="flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 py-1.5 focus-within:border-[var(--accent-lime-border)] transition-colors"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleMilestoneDraft(m.id)}
+                  aria-label={
+                    m.completed
+                      ? `Desmarcar marco ${m.title}`
+                      : `Marcar marco ${m.title} como concluído`
+                  }
+                  aria-pressed={m.completed}
+                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                    m.completed
+                      ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
+                      : "border-[var(--border-strong)] hover:border-[var(--accent-lime-border)]"
+                  }`}
+                >
+                  {m.completed && <Check className="h-3 w-3 stroke-[3]" />}
+                </button>
 
-      <div className="sticky bottom-0 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3.5 pb-1 mt-4 bg-[var(--surface-popover)]/95 backdrop-blur-md border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
-        {editingGoal && onDelete ? (
-          <button
-            type="button"
-            onClick={() => {
-              onDelete(editingGoal.id);
-              onClose();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Excluir meta</span>
-          </button>
-        ) : (
-          <span />
+                <input
+                  type="text"
+                  value={m.title}
+                  onChange={(e) =>
+                    handleUpdateMilestoneTitle(m.id, e.target.value)
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  aria-label="Editar texto do marco"
+                  className={`flex-1 min-w-0 bg-transparent rounded-lg px-1.5 py-1 text-xs outline-none focus:bg-[var(--surface-glass)] transition-colors ${
+                    m.completed
+                      ? "line-through text-[var(--text-secondary)]"
+                      : "text-[var(--text-primary)]"
+                  }`}
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMilestones((prev) =>
+                      prev.filter((item) => item.id !== m.id)
+                    )
+                  }
+                  aria-label={`Remover marco ${m.title}`}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-          >
-            {editingGoal ? "Salvar meta" : "Criar meta"}
-          </button>
-        </div>
       </div>
     </form>
   );
@@ -633,14 +673,11 @@ function GoalFormContent({
 
 function CategoryManagerContent({
   categories,
-  goals,
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
-  onClose,
 }: {
   categories: GoalCategoryItem[];
-  goals: Goal2027[];
   onAddCategory: (
     name: string,
     color: GoalCategoryColor
@@ -650,335 +687,157 @@ function CategoryManagerContent({
     patch: { name?: string; color?: GoalCategoryColor }
   ) => void;
   onDeleteCategory: (id: string) => void;
-  onClose: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [color, setColor] = useState<GoalCategoryColor>("purple");
-  const [error, setError] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [newColor, setNewColor] = useState<GoalCategoryColor>("purple");
+  const [createError, setCreateError] = useState<string | null>(null);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editColor, setEditColor] = useState<GoalCategoryColor>("purple");
-  const [editError, setEditError] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  const customCategories = categories.filter((c) => !c.isDefault);
-  const defaultCategories = categories.filter((c) => c.isDefault);
-
-  const handleCreate = (e: React.FormEvent) => {
+  const handleAddCategory = (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = name.trim();
+    const clean = newName.trim();
     if (!clean) {
-      setError("Informe um nome para a categoria.");
+      setCreateError("Informe um nome para a categoria.");
       return;
     }
-    const created = onAddCategory(clean, color);
+    const created = onAddCategory(clean, newColor);
     if (!created) {
-      setError("Já existe uma categoria com esse nome.");
+      setCreateError("Já existe uma categoria com esse nome.");
       return;
     }
-    setName("");
-    setError(null);
-  };
-
-  const startEdit = (cat: GoalCategoryItem) => {
-    setConfirmDeleteId(null);
-    setEditingId(cat.id);
-    setEditName(cat.name);
-    setEditColor(cat.color);
-    setEditError(null);
-  };
-
-  const saveEdit = (catId: string) => {
-    const clean = editName.trim();
-    if (!clean) {
-      setEditError("Informe um nome para a categoria.");
-      return;
-    }
-    const isDuplicate = categories.some(
-      (c) =>
-        c.id !== catId && c.name.trim().toLowerCase() === clean.toLowerCase()
-    );
-    if (isDuplicate) {
-      setEditError("Já existe uma categoria com esse nome.");
-      return;
-    }
-    onUpdateCategory(catId, { name: clean, color: editColor });
-    setEditError(null);
-    setEditingId(null);
+    setNewName("");
+    setCreateError(null);
   };
 
   return (
-    <div className="space-y-5">
-      {/* Create Form */}
-      <form onSubmit={handleCreate} className="space-y-3">
-        <div>
-          <label
-            htmlFor="new-goal-cat-name"
-            className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5"
+    <div className="space-y-5 overflow-x-hidden">
+      {/* Editable list of ALL categories (matching Gerenciar etiquetas in WeekModule) */}
+      <div className="space-y-2">
+        {categories.map((cat) => (
+          <div
+            key={cat.id}
+            className="flex flex-col gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2.5"
           >
-            Nova categoria personalizada
-          </label>
-          <input
-            id="new-goal-cat-name"
-            type="text"
-            maxLength={40}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError(null);
-            }}
-            placeholder="Ex.: Espiritualidade, Viagens, Negócios..."
-            className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-          />
-        </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <input
+                type="text"
+                maxLength={40}
+                value={cat.name}
+                onChange={(e) =>
+                  onUpdateCategory(cat.id, { name: e.target.value })
+                }
+                onBlur={(e) => {
+                  if (!e.target.value.trim()) {
+                    onUpdateCategory(cat.id, {
+                      name: GOAL_AREA_LABELS[cat.id] ?? "Categoria",
+                    });
+                  }
+                }}
+                aria-label={`Renomear categoria ${cat.name}`}
+                className="cl-input flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs font-medium"
+              />
+              <button
+                type="button"
+                disabled={categories.length <= 1}
+                onClick={() => onDeleteCategory(cat.id)}
+                aria-label={`Excluir categoria ${cat.name}`}
+                title={
+                  categories.length <= 1
+                    ? "Mantenha pelo menos uma categoria ativa"
+                    : "Excluir categoria (metas vinculadas migram automaticamente)"
+                }
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-        <div className="space-y-1.5">
-          <span className="block text-xs font-medium text-[var(--text-secondary)]">
-            Cor da etiqueta
-          </span>
-          <div className="grid grid-cols-3 gap-2">
-            {CATEGORY_COLOR_OPTIONS.map((colorKey) => {
-              const style = GOAL_CATEGORY_COLOR_CLASSES[colorKey];
-              const selected = color === colorKey;
-              return (
-                <button
-                  key={colorKey}
-                  type="button"
-                  onClick={() => setColor(colorKey)}
-                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                    selected
-                      ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                      : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`}
-                  />
-                  <span className="truncate">{style.label}</span>
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center gap-1">
+              {CATEGORY_COLOR_OPTIONS.map((c) => {
+                const active = cat.color === c;
+                const style = GOAL_CATEGORY_COLOR_CLASSES[c];
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    title={style.label}
+                    onClick={() => onUpdateCategory(cat.id, { color: c })}
+                    aria-label={`Cor ${style.label} para ${cat.name}`}
+                    className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform cursor-pointer ${
+                      active
+                        ? "border-[var(--text-primary)] scale-110"
+                        : "border-transparent opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    <span className={`h-3.5 w-3.5 rounded-full ${style.dot}`} />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-
-        {error && (
-          <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
-        )}
-
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-        >
-          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-          <span>Adicionar categoria</span>
-        </button>
-      </form>
-
-      {/* Custom Categories List */}
-      <div className="space-y-2.5 pt-4 border-t border-[var(--border-glass)]">
-        <div className="flex items-center justify-between">
-          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-            Suas categorias ({customCategories.length})
-          </h3>
-        </div>
-
-        {customCategories.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-4 text-center text-xs text-[var(--text-secondary)]">
-            Nenhuma categoria personalizada ainda. Crie uma acima para expandir seu radar de áreas.
-          </p>
-        ) : (
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
-            {customCategories.map((cat) => {
-              const style = GOAL_CATEGORY_COLOR_CLASSES[cat.color];
-              const linkedCount = goals.filter((g) => g.area === cat.id).length;
-              const isEditing = editingId === cat.id;
-              const isConfirmingDelete = confirmDeleteId === cat.id;
-
-              return (
-                <div
-                  key={cat.id}
-                  className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3 space-y-2.5"
-                >
-                  {isEditing ? (
-                    <div className="space-y-2.5">
-                      <input
-                        type="text"
-                        maxLength={40}
-                        value={editName}
-                        onChange={(e) => {
-                          setEditName(e.target.value);
-                          setEditError(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            saveEdit(cat.id);
-                          }
-                        }}
-                        aria-label="Renomear categoria"
-                        className="cl-input w-full rounded-lg px-3 py-1.5 text-xs"
-                      />
-                      {editError && (
-                        <p className="text-[11px] text-red-600 dark:text-red-400">
-                          {editError}
-                        </p>
-                      )}
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {CATEGORY_COLOR_OPTIONS.map((colorKey) => {
-                          const cStyle = GOAL_CATEGORY_COLOR_CLASSES[colorKey];
-                          const sel = editColor === colorKey;
-                          return (
-                            <button
-                              key={colorKey}
-                              type="button"
-                              onClick={() => setEditColor(colorKey)}
-                              className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                                sel
-                                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                                  : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)]"
-                              }`}
-                            >
-                              <span
-                                aria-hidden="true"
-                                className={`h-2 w-2 shrink-0 rounded-full ${cStyle.dot}`}
-                              />
-                              <span className="truncate">{cStyle.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(null);
-                            setEditError(null);
-                          }}
-                          className="rounded-full border border-[var(--border-strong)] px-3 py-1 text-[11px] font-medium text-[var(--text-secondary)] cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => saveEdit(cat.id)}
-                          className="rounded-full bg-[#B8FF00] px-3 py-1 font-display text-[11px] font-bold text-[#09090B] cursor-pointer"
-                        >
-                          Salvar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            aria-hidden="true"
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.dot}`}
-                          />
-                          <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                            {cat.name}
-                          </span>
-                          <span className="text-[11px] text-[var(--text-secondary)] tabular-nums shrink-0">
-                            ({linkedCount})
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(cat)}
-                            aria-label={`Renomear categoria ${cat.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmDeleteId((prev) =>
-                                prev === cat.id ? null : cat.id
-                              )
-                            }
-                            aria-label={`Excluir categoria ${cat.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {isConfirmingDelete && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-2">
-                          <span className="text-[11px] text-red-700 dark:text-red-300">
-                            {linkedCount > 0
-                              ? `${linkedCount} ${linkedCount === 1 ? "meta vinculada vai" : "metas vinculadas vão"} para Pessoal.`
-                              : "Excluir esta categoria? Metas futuras podem usar Pessoal."}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onDeleteCategory(cat.id);
-                                setConfirmDeleteId(null);
-                              }}
-                              className="rounded-full bg-red-600 hover:bg-red-500 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors cursor-pointer"
-                            >
-                              Excluir
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] cursor-pointer"
-                            >
-                              Cancelar
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        ))}
       </div>
 
-      {/* Default Categories Note */}
-      <div className="space-y-1.5 pt-3 border-t border-[var(--border-glass)]">
-        <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-          Categorias padrão (fixas):
+      {/* 2-row Criar nova categoria form */}
+      <form
+        onSubmit={handleAddCategory}
+        className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-3 overflow-x-hidden"
+      >
+        <p className="text-xs font-semibold text-[var(--text-primary)]">
+          Criar nova categoria
         </p>
-        <div className="flex flex-wrap gap-1.5">
-          {defaultCategories.map((cat) => {
-            const style = GOAL_CATEGORY_COLOR_CLASSES[cat.color];
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            maxLength={40}
+            value={newName}
+            onChange={(e) => {
+              setNewName(e.target.value);
+              setCreateError(null);
+            }}
+            placeholder="Ex.: Espiritualidade, Viagens, Negócios..."
+            className="cl-input flex-1 min-w-0 rounded-xl px-3 py-2 text-xs"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            <span>Criar</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-[var(--text-secondary)] mr-0.5">
+            Cor:
+          </span>
+          {CATEGORY_COLOR_OPTIONS.map((c) => {
+            const style = GOAL_CATEGORY_COLOR_CLASSES[c];
             return (
-              <span
-                key={cat.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)]"
+              <button
+                key={c}
+                type="button"
+                title={style.label}
+                onClick={() => setNewColor(c)}
+                aria-label={`Selecionar cor ${style.label}`}
+                className={`flex h-6 w-6 items-center justify-center rounded-full border transition-transform cursor-pointer ${
+                  newColor === c
+                    ? "border-[var(--text-primary)] scale-110"
+                    : "border-transparent opacity-70 hover:opacity-100"
+                }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
-                />
-                {cat.name}
-              </span>
+                <span className={`h-3.5 w-3.5 rounded-full ${style.dot}`} />
+              </button>
             );
           })}
         </div>
-      </div>
 
-      <div className="pt-2 flex justify-end">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-        >
-          Concluir
-        </button>
-      </div>
+        {createError && (
+          <p className="text-xs text-red-600 dark:text-red-400">
+            {createError}
+          </p>
+        )}
+      </form>
     </div>
   );
 }
@@ -989,16 +848,12 @@ function MilestonesModalContent({
   onToggleMilestone,
   onAddMilestone,
   onDeleteMilestone,
-  onEditGoal,
-  onClose,
 }: {
   goal: Goal2027;
   category: GoalCategoryItem | undefined;
   onToggleMilestone: (milestoneId: string) => void;
   onAddMilestone: (title: string) => void;
   onDeleteMilestone: (milestoneId: string) => void;
-  onEditGoal: () => void;
-  onClose: () => void;
 }) {
   const [newMilestoneTitle, setNewMilestoneTitle] = useState("");
   const doneCount = goal.milestones.filter((m) => m.completed).length;
@@ -1021,12 +876,8 @@ function MilestonesModalContent({
       <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${catStyle.badge}`}
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${catStyle.badge}`}
           >
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${catStyle.dot}`}
-            />
             {catLabel}
           </span>
           <span className="font-display text-sm font-bold text-[var(--accent-lime-text)] tabular-nums">
@@ -1116,26 +967,6 @@ function MilestonesModalContent({
           <span>Adicionar</span>
         </button>
       </form>
-
-      {/* Footer */}
-      <div className="sticky bottom-0 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3.5 pb-1 mt-4 bg-[var(--surface-popover)]/95 backdrop-blur-md border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onEditGoal}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
-        >
-          <Edit3 className="h-3.5 w-3.5" />
-          <span>Editar meta</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
-        >
-          Fechar
-        </button>
-      </div>
     </div>
   );
 }
@@ -1267,7 +1098,6 @@ export function GoalsModule() {
         if (progDiff !== 0) return progDiff;
         return urgencyRank(a) - urgencyRank(b);
       }
-      // "recent"
       const aTime = Date.parse(a.createdAt || "") || 0;
       const bTime = Date.parse(b.createdAt || "") || 0;
       return bTime - aTime;
@@ -1340,10 +1170,49 @@ export function GoalsModule() {
 
   return (
     <div className="space-y-6">
-      {/* Hero Summary + Dynamic Life Areas Radar Chart */}
+      {/* Hero Summary (with integrated Horizon Segmented Control) + Dynamic Life Areas Radar */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         <GlassCard padding="md" className="h-full">
-          <div className="h-full flex flex-col justify-center gap-5">
+          <div className="h-full flex flex-col justify-between gap-5">
+            {/* Top Header Row: Eyebrow + Compact Horizon Segmented Control */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--accent-purple-text)]">
+                Visão de longo prazo
+              </p>
+
+              <div
+                role="group"
+                aria-label="Filtrar metas por prazo"
+                className="inline-flex flex-wrap items-center gap-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.04] border border-black/[0.08] dark:border-white/[0.08] p-0.5"
+              >
+                {(
+                  [
+                    { id: "all", label: "Todos" },
+                    { id: "3m", label: "3 meses" },
+                    { id: "6m", label: "6 meses" },
+                    { id: "annual", label: "Anual" },
+                  ] as { id: HorizonFilter; label: string }[]
+                ).map((opt) => {
+                  const active = horizonFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setHorizonFilter(opt.id)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--accent-lime-text)]"
+                          : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex flex-col sm:flex-row sm:items-center gap-5">
               <ProgressRing
                 value={overallProgress}
@@ -1352,10 +1221,7 @@ export function GoalsModule() {
                 sublabel="Geral"
               />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-[var(--accent-purple-text)]">
-                  Visão de longo prazo
-                </p>
-                <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
                   Metas
                 </h1>
                 <p className="mt-1.5 text-sm text-[var(--text-secondary)] leading-relaxed">
@@ -1379,7 +1245,8 @@ export function GoalsModule() {
 
             <div className="border-t border-black/[0.06] dark:border-white/[0.06] pt-4 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-[var(--text-secondary)]">
-                Progresso médio das {goalCategories.length} áreas da vida
+                Progresso médio das {goalCategories.length}{" "}
+                {goalCategories.length === 1 ? "área da vida" : "áreas da vida"}
               </span>
               <button
                 type="button"
@@ -1403,8 +1270,8 @@ export function GoalsModule() {
         </GlassCard>
       </section>
 
-      {/* Primary Area Filter Pills + Compact Category Manager Trigger */}
-      <div className="space-y-3">
+      {/* Unified Single-Row Filter & Sort Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -1460,59 +1327,21 @@ export function GoalsModule() {
           </button>
         </div>
 
-        {/* Light, Unboxed Secondary Bar: Horizon Filter + Sort Select */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] mr-1">
-              <Clock className="h-3 w-3" />
-              <span>Prazo:</span>
-            </span>
-            {(
-              [
-                { id: "all", label: "Todos" },
-                { id: "3m", label: "3 meses" },
-                { id: "6m", label: "6 meses" },
-                { id: "annual", label: "Anual" },
-              ] as { id: HorizonFilter; label: string }[]
-            ).map((opt) => {
-              const active = horizonFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setHorizonFilter(opt.id)}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                      : "border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] shrink-0">
-              <ArrowUpDown className="h-3 w-3" />
-              <span>Ordenar:</span>
-            </span>
-            <div className="w-40">
-              <GlassSelect
-                size="sm"
-                value={sortMode}
-                onChange={(val) => setSortMode(val as GoalSortMode)}
-                ariaLabel="Ordenar metas"
-                options={[
-                  { value: "urgent", label: "Mais urgentes" },
-                  { value: "lowest_progress", label: "Menor progresso" },
-                  { value: "recent", label: "Recentes" },
-                ]}
-              />
-            </div>
-          </div>
-        </div>
+        <GlassSelect
+          variant="pill"
+          leadingIcon={
+            <ArrowUpDown className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+          }
+          value={sortMode}
+          onChange={(val) => setSortMode(val as GoalSortMode)}
+          ariaLabel="Ordenar metas"
+          className="shrink-0"
+          options={[
+            { value: "urgent", label: "Mais urgentes" },
+            { value: "lowest_progress", label: "Menor progresso" },
+            { value: "recent", label: "Recentes" },
+          ]}
+        />
       </div>
 
       {/* Uniform-Alignment Goals Grid */}
@@ -1700,13 +1529,13 @@ export function GoalsModule() {
                               updateGoal(goal.id, { progress: 100 })
                             }
                             aria-label={`Marcar meta ${goal.title} como 100% concluída`}
-                            className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-1 font-display text-[11px] font-bold text-[var(--accent-lime-text)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
+                            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-1 font-display text-[11px] font-bold text-[var(--accent-lime-text)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
                           >
                             <Check className="h-3 w-3 stroke-[3]" />
                             <span>Concluir</span>
                           </button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#B8FF00] px-2.5 py-1 font-display text-[11px] font-bold text-[#09090B]">
+                          <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-[#B8FF00] px-2.5 py-1 font-display text-[11px] font-bold text-[#09090B]">
                             <CheckCircle2 className="h-3 w-3" />
                             <span>Concluída</span>
                           </span>
@@ -1856,22 +1685,20 @@ export function GoalsModule() {
         </div>
       )}
 
-      {/* Category Manager Modal */}
+      {/* Gerenciar Categorias Modal (matching Gerenciar Etiquetas pattern) */}
       <GlassModal
         open={categoryModalOpen}
         onClose={() => setCategoryModalOpen(false)}
-        title="Categorias de metas"
-        description="Crie, renomeie ou remova áreas personalizadas para o seu radar de metas."
-        maxWidthClass="max-w-md"
+        title="Gerenciar categorias"
+        description="Crie, renomeie, troque cores ou exclua áreas da sua aba de Metas."
+        maxWidthClass="max-w-lg"
       >
         {categoryModalOpen && (
           <CategoryManagerContent
             categories={goalCategories}
-            goals={state.goals}
             onAddCategory={addGoalCategory}
             onUpdateCategory={updateGoalCategory}
             onDeleteCategory={deleteGoalCategory}
-            onClose={() => setCategoryModalOpen(false)}
           />
         )}
       </GlassModal>
@@ -1883,6 +1710,32 @@ export function GoalsModule() {
         title="Marcos da meta"
         description="Marque etapas concluídas ou adicione novos marcos para atualizar o progresso automaticamente."
         maxWidthClass="max-w-lg"
+        footer={
+          activeMilestonesGoal ? (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = activeMilestonesGoal;
+                  setMilestonesGoalId(null);
+                  openEditModal(target);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                <span>Editar meta</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMilestonesGoalId(null)}
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          ) : undefined
+        }
       >
         {activeMilestonesGoal && (
           <MilestonesModalContent
@@ -1898,33 +1751,63 @@ export function GoalsModule() {
             onDeleteMilestone={(msId) =>
               handleDeleteMilestoneInModal(activeMilestonesGoal, msId)
             }
-            onEditGoal={() => {
-              const target = activeMilestonesGoal;
-              setMilestonesGoalId(null);
-              openEditModal(target);
-            }}
-            onClose={() => setMilestonesGoalId(null)}
           />
         )}
       </GlassModal>
 
-      {/* Create / Edit Goal Modal */}
+      {/* Create / Edit Goal Modal (clean non-leaking footer via GlassModal) */}
       <GlassModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingGoal ? "Editar meta" : "Nova meta"}
         description="Defina a área da vida, o prazo desejado e, se quiser, marcos práticos."
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            {editingGoal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  deleteGoal(editingGoal.id);
+                  setModalOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Excluir meta</span>
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form={GOAL_EDITOR_FORM_ID}
+                className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
+              >
+                {editingGoal ? "Salvar meta" : "Criar meta"}
+              </button>
+            </div>
+          </div>
+        }
       >
         {modalOpen && (
           <GoalFormContent
             key={editingGoal?.id ?? "new-goal"}
+            formId={GOAL_EDITOR_FORM_ID}
             editingGoal={editingGoal}
             todayKey={todayKey}
             goalCategories={goalCategories}
             onAddCategory={addGoalCategory}
             onClose={() => setModalOpen(false)}
             onSave={handleSaveGoal}
-            onDelete={deleteGoal}
           />
         )}
       </GlassModal>

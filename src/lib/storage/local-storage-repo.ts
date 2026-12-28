@@ -285,13 +285,12 @@ export function migrateState(raw: Partial<AppState>): AppState {
     ? (raw.habits.filter(isPlainRecord) as unknown as HabitDefinition[])
     : fallback.habits;
 
-  // Ensure the 5 default goal categories are always present + all valid saved custom categories
-  const defaultGoalIds = new Set(DEFAULT_GOAL_CATEGORIES.map((c) => c.id));
+  // Preserve user-edited/deleted goalCategories; only seed defaults for legacy/empty states
   const rawGoalCategories = Array.isArray(raw.goalCategories)
     ? raw.goalCategories.filter(isPlainRecord)
     : [];
-  const customGoalCategories: GoalCategoryItem[] = [];
-  const seenGoalCategoryIds = new Set<string>(defaultGoalIds);
+  const parsedGoalCategories: GoalCategoryItem[] = [];
+  const seenGoalCategoryIds = new Set<string>();
 
   for (const entry of rawGoalCategories) {
     const rawId = typeof entry.id === "string" ? entry.id.trim() : "";
@@ -304,22 +303,23 @@ export function migrateState(raw: Partial<AppState>): AppState {
         ? (entry.color as GoalCategoryColor)
         : "purple";
     seenGoalCategoryIds.add(rawId);
-    customGoalCategories.push({
+    parsedGoalCategories.push({
       id: rawId,
       name: rawName.slice(0, 40),
       color: rawColor,
-      isDefault: false,
+      isDefault: Boolean(entry.isDefault),
     });
   }
 
-  const migratedGoalCategories: GoalCategoryItem[] = [
-    ...DEFAULT_GOAL_CATEGORIES.map((c) => ({ ...c })),
-    ...customGoalCategories,
-  ];
+  const migratedGoalCategories: GoalCategoryItem[] =
+    parsedGoalCategories.length > 0
+      ? parsedGoalCategories
+      : DEFAULT_GOAL_CATEGORIES.map((c) => ({ ...c }));
 
   const validGoalCategoryIdSet = new Set(
     migratedGoalCategories.map((c) => c.id)
   );
+  const fallbackGoalArea = migratedGoalCategories[0]?.id ?? "pessoal";
 
   const migratedGoals: Goal2027[] = (
     Array.isArray(raw.goals) ? raw.goals.filter(isPlainRecord) : []
@@ -327,7 +327,7 @@ export function migrateState(raw: Partial<AppState>): AppState {
     const rawArea = typeof entry.area === "string" ? entry.area.trim() : "";
     const safeArea = validGoalCategoryIdSet.has(rawArea)
       ? rawArea
-      : "pessoal";
+      : fallbackGoalArea;
     const rawProgress =
       typeof entry.progress === "number" && Number.isFinite(entry.progress)
         ? Math.max(0, Math.min(100, Math.round(entry.progress)))

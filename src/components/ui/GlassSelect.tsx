@@ -21,6 +21,8 @@ interface GlassSelectProps {
   id?: string;
   className?: string;
   size?: "sm" | "md";
+  variant?: "default" | "pill";
+  leadingIcon?: React.ReactNode;
   disabled?: boolean;
 }
 
@@ -40,6 +42,8 @@ export function GlassSelect({
   id,
   className = "",
   size = "md",
+  variant = "default",
+  leadingIcon,
   disabled = false,
 }: GlassSelectProps) {
   const [open, setOpen] = useState(false);
@@ -140,10 +144,12 @@ export function GlassSelect({
     setOpen(true);
   };
 
-  const sizeClass =
-    size === "sm"
-      ? "px-3 py-1.5 text-xs rounded-xl min-h-[34px]"
-      : "px-3.5 py-2.5 text-sm rounded-xl min-h-[42px]";
+  const triggerVariantClass =
+    variant === "pill"
+      ? "rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] hover:border-[var(--border-strong)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-primary)]"
+      : size === "sm"
+        ? "cl-input px-3 py-1.5 text-xs rounded-xl min-h-[34px]"
+        : "cl-input px-3.5 py-2.5 text-sm rounded-xl min-h-[42px]";
 
   const popover =
     typeof document !== "undefined"
@@ -172,8 +178,22 @@ export function GlassSelect({
                   bottom: coords.openUpward
                     ? window.innerHeight - coords.top
                     : undefined,
-                  left: coords.left,
-                  width: coords.width,
+                  left: Math.min(
+                    coords.left,
+                    Math.max(
+                      8,
+                      window.innerWidth -
+                        Math.max(
+                          coords.width,
+                          variant === "pill" ? 168 : coords.width
+                        ) -
+                        8
+                    )
+                  ),
+                  width: Math.max(
+                    coords.width,
+                    variant === "pill" ? 168 : coords.width
+                  ),
                 }}
                 className="z-[70] max-h-60 overflow-y-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-popover)] backdrop-blur-2xl p-1.5 shadow-2xl"
               >
@@ -238,11 +258,14 @@ export function GlassSelect({
         aria-expanded={open}
         aria-controls={listboxId}
         onClick={toggleOpen}
-        className={`cl-input w-full flex items-center justify-between gap-2 text-left transition-all ${sizeClass} ${
+        className={`w-full flex items-center justify-between gap-2 text-left transition-all ${triggerVariantClass} ${
           disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"
         }`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
+          {leadingIcon && (
+            <span className="shrink-0 flex items-center">{leadingIcon}</span>
+          )}
           {selectedOption?.swatchClass && (
             <span
               className={`h-2 w-2 rounded-full shrink-0 ${selectedOption.swatchClass}`}

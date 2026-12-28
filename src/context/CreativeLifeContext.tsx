@@ -1663,20 +1663,10 @@ export function CreativeLifeProvider({
     (id: string, patch: { name?: string; color?: GoalCategoryColor }) => {
       commitState((prev) => {
         const target = prev.goalCategories.find((c) => c.id === id);
-        if (!target || target.isDefault) return prev;
+        if (!target) return prev;
 
         const nextName =
-          patch.name !== undefined
-            ? patch.name.trim().slice(0, 40)
-            : target.name;
-        if (!nextName) return prev;
-
-        const duplicate = prev.goalCategories.some(
-          (c) =>
-            c.id !== id &&
-            c.name.trim().toLowerCase() === nextName.toLowerCase()
-        );
-        if (duplicate) return prev;
+          patch.name !== undefined ? patch.name.slice(0, 40) : target.name;
 
         return {
           ...prev,
@@ -1698,14 +1688,16 @@ export function CreativeLifeProvider({
   const deleteGoalCategory = useCallback(
     (id: string) => {
       commitState((prev) => {
-        const target = prev.goalCategories.find((c) => c.id === id);
-        if (!target || target.isDefault) return prev;
+        if (prev.goalCategories.length <= 1) return prev;
+        const remaining = prev.goalCategories.filter((c) => c.id !== id);
+        if (remaining.length === prev.goalCategories.length) return prev;
+        const fallbackArea = remaining[0].id;
 
         return {
           ...prev,
-          goalCategories: prev.goalCategories.filter((c) => c.id !== id),
+          goalCategories: remaining,
           goals: prev.goals.map((g) =>
-            g.area === id ? { ...g, area: "pessoal" } : g
+            g.area === id ? { ...g, area: fallbackArea } : g
           ),
         };
       });
