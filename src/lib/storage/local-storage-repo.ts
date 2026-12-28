@@ -7,6 +7,8 @@ import {
 } from "./demo-data";
 import type { CreativeLifeRepository } from "./repository";
 import {
+  DEFAULT_GOAL_CATEGORIES,
+  GOAL_CATEGORY_COLOR_CLASSES,
   MODULE_METADATA,
   type AppState,
   type BookItem,
@@ -14,6 +16,10 @@ import {
   type ContentFormat,
   type ContentItem,
   type Goal2027,
+  type GoalCategoryColor,
+  type GoalCategoryItem,
+  type GoalHorizon,
+  type GoalMilestone,
   type HabitDefinition,
   type HabitLogMap,
   type ModuleId,
@@ -55,6 +61,17 @@ const VALID_FORMATS = new Set<ContentFormat>([
   "thread",
   "article",
   "live",
+]);
+
+const VALID_GOAL_CATEGORY_COLORS = new Set<GoalCategoryColor>(
+  Object.keys(GOAL_CATEGORY_COLOR_CLASSES) as GoalCategoryColor[]
+);
+
+const VALID_GOAL_HORIZONS = new Set<GoalHorizon>([
+  "3m",
+  "6m",
+  "annual",
+  "custom",
 ]);
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -268,9 +285,97 @@ export function migrateState(raw: Partial<AppState>): AppState {
     ? (raw.habits.filter(isPlainRecord) as unknown as HabitDefinition[])
     : fallback.habits;
 
-  const migratedGoals: Goal2027[] = Array.isArray(raw.goals)
-    ? (raw.goals.filter(isPlainRecord) as unknown as Goal2027[])
+  // Ensure the 5 default goal categories are always present + all valid saved custom categories
+  const defaultGoalIds = new Set(DEFAULT_GOAL_CATEGORIES.map((c) => c.id));
+  const rawGoalCategories = Array.isArray(raw.goalCategories)
+    ? raw.goalCategories.filter(isPlainRecord)
     : [];
+  const customGoalCategories: GoalCategoryItem[] = [];
+  const seenGoalCategoryIds = new Set<string>(defaultGoalIds);
+
+  for (const entry of rawGoalCategories) {
+    const rawId = typeof entry.id === "string" ? entry.id.trim() : "";
+    const rawName = typeof entry.name === "string" ? entry.name.trim() : "";
+    if (!rawId || !rawName || FORBIDDEN_KEYS.has(rawId)) continue;
+    if (seenGoalCategoryIds.has(rawId)) continue;
+    const rawColor =
+      typeof entry.color === "string" &&
+      VALID_GOAL_CATEGORY_COLORS.has(entry.color as GoalCategoryColor)
+        ? (entry.color as GoalCategoryColor)
+        : "purple";
+    seenGoalCategoryIds.add(rawId);
+    customGoalCategories.push({
+      id: rawId,
+      name: rawName.slice(0, 40),
+      color: rawColor,
+      isDefault: false,
+    });
+  }
+
+  const migratedGoalCategories: GoalCategoryItem[] = [
+    ...DEFAULT_GOAL_CATEGORIES.map((c) => ({ ...c })),
+    ...customGoalCategories,
+  ];
+
+  const validGoalCategoryIdSet = new Set(
+    migratedGoalCategories.map((c) => c.id)
+  );
+
+  const migratedGoals: Goal2027[] = (
+    Array.isArray(raw.goals) ? raw.goals.filter(isPlainRecord) : []
+  ).map((entry) => {
+    const rawArea = typeof entry.area === "string" ? entry.area.trim() : "";
+    const safeArea = validGoalCategoryIdSet.has(rawArea)
+      ? rawArea
+      : "pessoal";
+    const rawProgress =
+      typeof entry.progress === "number" && Number.isFinite(entry.progress)
+        ? Math.max(0, Math.min(100, Math.round(entry.progress)))
+        : 0;
+    const rawTargetDate =
+      typeof entry.targetDate === "string" && entry.targetDate.trim()
+        ? entry.targetDate.trim()
+        : undefined;
+    const rawHorizon =
+      typeof entry.horizon === "string" &&
+      VALID_GOAL_HORIZONS.has(entry.horizon as GoalHorizon)
+        ? (entry.horizon as GoalHorizon)
+        : undefined;
+    const rawMilestones: GoalMilestone[] = Array.isArray(entry.milestones)
+      ? entry.milestones
+          .filter(isPlainRecord)
+          .map((m, idx) => ({
+            id:
+              typeof m.id === "string" && m.id.trim()
+                ? m.id.trim()
+                : `ms-${idx}`,
+            title: typeof m.title === "string" ? m.title : "",
+            completed: Boolean(m.completed),
+          }))
+          .filter((m) => m.title.trim().length > 0)
+      : [];
+
+    return {
+      id:
+        typeof entry.id === "string" && entry.id.trim()
+          ? entry.id.trim()
+          : `goal-${Math.random().toString(36).slice(2, 9)}`,
+      title: typeof entry.title === "string" ? entry.title : "",
+      description:
+        typeof entry.description === "string" && entry.description.trim()
+          ? entry.description
+          : undefined,
+      area: safeArea,
+      progress: rawProgress,
+      targetDate: rawTargetDate,
+      horizon: rawHorizon,
+      milestones: rawMilestones,
+      createdAt:
+        typeof entry.createdAt === "string" && entry.createdAt.trim()
+          ? entry.createdAt
+          : fallback.profile.createdAt,
+    };
+  });
 
   const migratedBooks: BookItem[] = Array.isArray(raw.books)
     ? (raw.books.filter(isPlainRecord) as unknown as BookItem[])
@@ -292,6 +397,7 @@ export function migrateState(raw: Partial<AppState>): AppState {
     routineBlocks: migratedRoutineBlocks,
     habits: migratedHabits,
     habitLogs: sanitizeHabitLogs(raw.habitLogs),
+    goalCategories: migratedGoalCategories,
     goals: migratedGoals,
     books: migratedBooks,
     quotes: migratedQuotes,

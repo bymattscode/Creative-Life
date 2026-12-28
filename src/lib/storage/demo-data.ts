@@ -1,11 +1,12 @@
 import { addDaysToDate, toDateKey } from "../date-utils";
-import type {
-  AppState,
-  HabitDefinition,
-  HabitLogMap,
-  ModuleId,
-  OnboardingPayload,
-  TaskCategoryItem,
+import {
+  DEFAULT_GOAL_CATEGORIES,
+  type AppState,
+  type HabitDefinition,
+  type HabitLogMap,
+  type ModuleId,
+  type OnboardingPayload,
+  type TaskCategoryItem,
 } from "./types";
 
 export const SCHEMA_VERSION = 3;
@@ -120,6 +121,7 @@ export function createEmptyState(referenceDate: Date = new Date()): AppState {
     ],
     habits: createDefaultHabits(2500),
     habitLogs: {},
+    goalCategories: DEFAULT_GOAL_CATEGORIES.map((c) => ({ ...c })),
     goals: [],
     books: [],
     quotes: [],
@@ -408,6 +410,7 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
     ],
     habits,
     habitLogs,
+    goalCategories: DEFAULT_GOAL_CATEGORIES.map((c) => ({ ...c })),
     goals: [
       {
         id: "goal-saude",
@@ -415,15 +418,16 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
         description:
           "Construir base aeróbica sustentável com 4 treinos semanais, fortalecimento e sono regulado.",
         area: "saude",
-        progress: 65,
-        targetDate: "2027-09-15",
+        progress: 50,
+        targetDate: dayKey(140),
+        horizon: "6m",
         milestones: [
           { id: "ms-1", title: "Completar 10km em ritmo constante", completed: true },
           { id: "ms-2", title: "Atingir volume de 35km por semana", completed: true },
           { id: "ms-3", title: "Prova teste de 15km abaixo de 1h20", completed: false },
           { id: "ms-4", title: "Cruzar os 21km no tempo alvo", completed: false },
         ],
-        createdAt: nowIso,
+        createdAt: addDaysToDate(referenceDate, -40).toISOString(),
       },
       {
         id: "goal-estudos",
@@ -431,14 +435,15 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
         description:
           "Publicar 3 projetos reais completos combinando design system autoral e engenharia moderna.",
         area: "estudos",
-        progress: 72,
-        targetDate: "2027-06-30",
+        progress: 67,
+        targetDate: dayKey(60),
+        horizon: "3m",
         milestones: [
           { id: "ms-5", title: "Concluir trilha avançada de Next.js e TypeScript", completed: true },
           { id: "ms-6", title: "Lançar Creative Life v2 em produção", completed: true },
           { id: "ms-7", title: "Documentar estudos de caso no portfólio", completed: false },
         ],
-        createdAt: nowIso,
+        createdAt: addDaysToDate(referenceDate, -30).toISOString(),
       },
       {
         id: "goal-financeiro",
@@ -446,15 +451,16 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
         description:
           "Aportes mensais automáticos disciplinados mantendo custo de vida enxuto e previsível.",
         area: "financeiro",
-        progress: 54,
-        targetDate: "2027-12-20",
+        progress: 50,
+        targetDate: dayKey(290),
+        horizon: "annual",
         milestones: [
           { id: "ms-8", title: "Fechar 6 meses de liquidez imediata", completed: true },
           { id: "ms-9", title: "Automatizar aporte mensal no dia 5", completed: true },
           { id: "ms-10", title: "Atingir 12 meses de reserva total", completed: false },
           { id: "ms-11", title: "Diversificar 30% em ativos internacionais", completed: false },
         ],
-        createdAt: nowIso,
+        createdAt: addDaysToDate(referenceDate, -75).toISOString(),
       },
       {
         id: "goal-pessoal",
@@ -463,9 +469,10 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
           "Trocar 30 minutos de scroll noturno por leitura intencional e registro de ideias-chave.",
         area: "pessoal",
         progress: 48,
-        targetDate: "2027-12-31",
+        targetDate: dayKey(305),
+        horizon: "annual",
         milestones: [],
-        createdAt: nowIso,
+        createdAt: addDaysToDate(referenceDate, -60).toISOString(),
       },
       {
         id: "goal-criador",
@@ -473,14 +480,15 @@ export function createDemoState(referenceDate: Date = new Date()): AppState {
         description:
           "Consistência de 3 peças semanais multiplataforma sobre rotina, design e foco criativo.",
         area: "criador",
-        progress: 60,
-        targetDate: "2027-11-30",
+        progress: 67,
+        targetDate: dayKey(12),
+        horizon: "3m",
         milestones: [
           { id: "ms-15", title: "Definir identidade visual Obsidian + Purple + Lime", completed: true },
           { id: "ms-16", title: "Publicar 20 vídeos curtos com retenção > 40%", completed: true },
           { id: "ms-17", title: "Lançar série semanal de bastidores", completed: false },
         ],
-        createdAt: nowIso,
+        createdAt: addDaysToDate(referenceDate, -78).toISOString(),
       },
     ],
     books: [

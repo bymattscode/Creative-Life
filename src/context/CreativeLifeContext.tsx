@@ -41,6 +41,8 @@ import {
   type ContentItem,
   type ContentStage,
   type Goal2027,
+  type GoalCategoryColor,
+  type GoalCategoryItem,
   type HabitDefinition,
   type ModuleId,
   type NoteItem,
@@ -168,7 +170,16 @@ export interface CreativeLifeContextValue {
   getWaterTodayMl: (dateKey?: string) => number;
   addWaterMl: (deltaMl: number, dateKey?: string) => void;
 
-  // Goals 2027
+  // Goals & Categories
+  addGoalCategory: (
+    name: string,
+    color: GoalCategoryColor
+  ) => GoalCategoryItem | null;
+  updateGoalCategory: (
+    id: string,
+    patch: { name?: string; color?: GoalCategoryColor }
+  ) => void;
+  deleteGoalCategory: (id: string) => void;
   addGoal: (goal: Omit<Goal2027, "id" | "createdAt">) => void;
   updateGoal: (
     id: string,
@@ -1609,7 +1620,99 @@ export function CreativeLifeProvider({
     [addHabitValue, todayKey, waterHabitId]
   );
 
-  // Goals 2027
+  // Goals & Categories
+  const addGoalCategory = useCallback(
+    (name: string, color: GoalCategoryColor): GoalCategoryItem | null => {
+      const cleanName = name.trim().slice(0, 40);
+      if (!cleanName) return null;
+
+      const existing = latestStateRef.current.goalCategories.find(
+        (c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      if (existing) {
+        return null;
+      }
+
+      const created: GoalCategoryItem = {
+        id: createId("gcat"),
+        name: cleanName,
+        color,
+        isDefault: false,
+      };
+
+      commitState((prev) => {
+        if (
+          prev.goalCategories.some(
+            (c) => c.name.trim().toLowerCase() === cleanName.toLowerCase()
+          )
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          goalCategories: [...prev.goalCategories, created],
+        };
+      });
+
+      return created;
+    },
+    [commitState]
+  );
+
+  const updateGoalCategory = useCallback(
+    (id: string, patch: { name?: string; color?: GoalCategoryColor }) => {
+      commitState((prev) => {
+        const target = prev.goalCategories.find((c) => c.id === id);
+        if (!target || target.isDefault) return prev;
+
+        const nextName =
+          patch.name !== undefined
+            ? patch.name.trim().slice(0, 40)
+            : target.name;
+        if (!nextName) return prev;
+
+        const duplicate = prev.goalCategories.some(
+          (c) =>
+            c.id !== id &&
+            c.name.trim().toLowerCase() === nextName.toLowerCase()
+        );
+        if (duplicate) return prev;
+
+        return {
+          ...prev,
+          goalCategories: prev.goalCategories.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  name: nextName,
+                  color: patch.color ?? c.color,
+                }
+              : c
+          ),
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const deleteGoalCategory = useCallback(
+    (id: string) => {
+      commitState((prev) => {
+        const target = prev.goalCategories.find((c) => c.id === id);
+        if (!target || target.isDefault) return prev;
+
+        return {
+          ...prev,
+          goalCategories: prev.goalCategories.filter((c) => c.id !== id),
+          goals: prev.goals.map((g) =>
+            g.area === id ? { ...g, area: "pessoal" } : g
+          ),
+        };
+      });
+    },
+    [commitState]
+  );
+
   const addGoal = useCallback(
     (goal: Omit<Goal2027, "id" | "createdAt">) => {
       const created: Goal2027 = {
@@ -2096,6 +2199,9 @@ export function CreativeLifeProvider({
       addHabitValue,
       getWaterTodayMl,
       addWaterMl,
+      addGoalCategory,
+      updateGoalCategory,
+      deleteGoalCategory,
       addGoal,
       updateGoal,
       deleteGoal,
@@ -2168,6 +2274,9 @@ export function CreativeLifeProvider({
       addHabitValue,
       getWaterTodayMl,
       addWaterMl,
+      addGoalCategory,
+      updateGoalCategory,
+      deleteGoalCategory,
       addGoal,
       updateGoal,
       deleteGoal,

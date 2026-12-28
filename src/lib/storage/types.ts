@@ -111,12 +111,24 @@ export interface HabitDefinition {
  */
 export type HabitLogMap = Record<string, Record<string, number>>;
 
-export type GoalArea =
-  | "saude"
-  | "estudos"
-  | "financeiro"
-  | "pessoal"
-  | "criador";
+export type GoalCategoryColor =
+  | "purple"
+  | "lime"
+  | "emerald"
+  | "sky"
+  | "amber"
+  | "rose";
+
+export interface GoalCategoryItem {
+  id: string;
+  name: string;
+  color: GoalCategoryColor;
+  isDefault?: boolean;
+}
+
+export type GoalArea = string;
+
+export type GoalHorizon = "3m" | "6m" | "annual" | "custom";
 
 export interface GoalMilestone {
   id: string;
@@ -131,6 +143,7 @@ export interface Goal2027 {
   area: GoalArea;
   progress: number; // 0 to 100
   targetDate?: string; // YYYY-MM-DD
+  horizon?: GoalHorizon;
   milestones: GoalMilestone[];
   createdAt: string;
 }
@@ -231,6 +244,7 @@ export interface AppState {
   routineBlocks: RoutineBlock[];
   habits: HabitDefinition[];
   habitLogs: HabitLogMap;
+  goalCategories: GoalCategoryItem[];
   goals: Goal2027[];
   books: BookItem[];
   quotes: BookQuote[];
@@ -288,7 +302,65 @@ export const MODULE_METADATA: Record<
   },
 };
 
-export const GOAL_AREA_LABELS: Record<GoalArea, string> = {
+export const DEFAULT_GOAL_CATEGORIES: GoalCategoryItem[] = [
+  { id: "saude", name: "Saúde", color: "emerald", isDefault: true },
+  {
+    id: "estudos",
+    name: "Estudos / Carreira",
+    color: "sky",
+    isDefault: true,
+  },
+  { id: "financeiro", name: "Financeiro", color: "lime", isDefault: true },
+  { id: "pessoal", name: "Pessoal", color: "purple", isDefault: true },
+  {
+    id: "criador",
+    name: "Criador / Projetos",
+    color: "amber",
+    isDefault: true,
+  },
+];
+
+export const GOAL_CATEGORY_COLOR_CLASSES: Record<
+  GoalCategoryColor,
+  { dot: string; badge: string; label: string }
+> = {
+  purple: {
+    dot: "bg-[#7C3AED]",
+    badge:
+      "border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]",
+    label: "Roxo",
+  },
+  lime: {
+    dot: "bg-[var(--accent-lime-fill)]",
+    badge:
+      "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]",
+    label: "Lima",
+  },
+  emerald: {
+    dot: "bg-emerald-400",
+    badge:
+      "border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+    label: "Esmeralda",
+  },
+  sky: {
+    dot: "bg-sky-400",
+    badge: "border-sky-500/30 bg-sky-500/12 text-sky-700 dark:text-sky-300",
+    label: "Azul",
+  },
+  amber: {
+    dot: "bg-amber-400",
+    badge:
+      "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+    label: "Âmbar",
+  },
+  rose: {
+    dot: "bg-rose-400",
+    badge: "border-rose-500/30 bg-rose-500/12 text-rose-700 dark:text-rose-300",
+    label: "Rosa",
+  },
+};
+
+export const GOAL_AREA_LABELS: Record<string, string> = {
   saude: "Saúde",
   estudos: "Estudos / Carreira",
   financeiro: "Financeiro",

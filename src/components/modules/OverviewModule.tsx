@@ -25,6 +25,7 @@ import {
 } from "@/lib/date-utils";
 import {
   GOAL_AREA_LABELS,
+  GOAL_CATEGORY_COLOR_CLASSES,
   TASK_TAG_COLOR_CLASSES,
 } from "@/lib/storage";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -57,6 +58,10 @@ export function OverviewModule() {
     const map = new Map(state.taskCategories.map((c) => [c.id, c]));
     return map;
   }, [state.taskCategories]);
+
+  const goalCategoryMap = useMemo(() => {
+    return new Map(state.goalCategories.map((c) => [c.id, c]));
+  }, [state.goalCategories]);
 
   const todayTasks = useMemo(
     () =>
@@ -486,36 +491,51 @@ export function OverviewModule() {
                   </p>
                 </div>
               ) : (
-                featuredGoals.map((goal) => (
-                  <div
-                    key={goal.id}
-                    className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-purple-text)]">
-                        {GOAL_AREA_LABELS[goal.area]}
-                      </span>
-                      <span className="font-display text-xs font-bold text-[var(--text-primary)] tabular-nums">
-                        {goal.progress}%
-                      </span>
+                featuredGoals.map((goal) => {
+                  const goalCat = goalCategoryMap.get(goal.area);
+                  const areaLabel =
+                    goalCat?.name ?? GOAL_AREA_LABELS[goal.area] ?? "Pessoal";
+                  const colorStyle = goalCat
+                    ? GOAL_CATEGORY_COLOR_CLASSES[goalCat.color]
+                    : GOAL_CATEGORY_COLOR_CLASSES.purple;
+
+                  return (
+                    <div
+                      key={goal.id}
+                      className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold max-w-[75%] ${colorStyle.badge}`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${colorStyle.dot}`}
+                          />
+                          <span className="truncate">{areaLabel}</span>
+                        </span>
+                        <span className="font-display text-xs font-bold text-[var(--text-primary)] tabular-nums">
+                          {goal.progress}%
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm font-medium text-[var(--text-primary)] line-clamp-2">
+                        {goal.title}
+                      </p>
+                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
+                        <motion.div
+                          className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] to-[var(--accent-lime-fill)]"
+                          initial={false}
+                          animate={{ width: `${goal.progress}%` }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 200,
+                            damping: 26,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <p className="mt-2 text-sm font-medium text-[var(--text-primary)] line-clamp-2">
-                      {goal.title}
-                    </p>
-                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
-                      <motion.div
-                        className="h-full rounded-full bg-gradient-to-r from-[#7C3AED] to-[var(--accent-lime-fill)]"
-                        initial={false}
-                        animate={{ width: `${goal.progress}%` }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 200,
-                          damping: 26,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

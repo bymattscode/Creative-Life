@@ -2,11 +2,17 @@
 
 import React, { useId, useState } from "react";
 import { motion } from "framer-motion";
-import { GOAL_AREA_LABELS, type GoalArea } from "@/lib/storage";
+import {
+  GOAL_CATEGORY_COLOR_CLASSES,
+  type GoalArea,
+  type GoalCategoryColor,
+} from "@/lib/storage";
 
 export interface RadarAreaDatum {
   area: GoalArea;
+  label: string;
   shortLabel: string;
+  color: GoalCategoryColor;
   progress: number; // 0..100
   count: number;
 }
@@ -17,10 +23,10 @@ interface LifeAreasRadarChartProps {
 }
 
 const LEVELS = [0.25, 0.5, 0.75, 1];
-const CENTER_X = 210;
-const CENTER_Y = 148;
-const RADIUS = 88;
-const LABEL_RADIUS = 118;
+const CENTER_X = 205;
+const CENTER_Y = 152;
+const BASE_RADIUS = 84;
+const BASE_LABEL_RADIUS = 114;
 
 function polarToCartesian(
   angleRad: number,
@@ -38,9 +44,13 @@ export function LifeAreasRadarChart({
 }: LifeAreasRadarChartProps) {
   const gradientId = useId();
   const strokeGradId = useId();
-  const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  const [focusedArea, setFocusedArea] = useState<GoalArea | null>(null);
 
-  const count = data.length;
+  const count = Math.max(1, data.length);
+  const isDense = count >= 7;
+  const radius = isDense ? 78 : BASE_RADIUS;
+  const labelRadius = isDense ? 108 : BASE_LABEL_RADIUS;
+
   const angles = data.map(
     (_, idx) => -Math.PI / 2 + (idx * 2 * Math.PI) / count
   );
@@ -50,12 +60,15 @@ export function LifeAreasRadarChart({
   const polygonPoints = data
     .map((d, idx) => {
       const ratio = Math.max(0, Math.min(1, d.progress / 100));
-      const pt = polarToCartesian(angles[idx], RADIUS * ratio);
+      const pt = polarToCartesian(angles[idx], radius * ratio);
       return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
     })
     .join(" ");
 
-  const activeDatum = focusedIndex !== null ? data[focusedIndex] : null;
+  const activeDatum =
+    focusedArea !== null
+      ? (data.find((d) => d.area === focusedArea) ?? null)
+      : null;
 
   return (
     <div className="flex flex-col items-center justify-between h-full">
@@ -65,18 +78,25 @@ export function LifeAreasRadarChart({
             Equilíbrio por área
           </p>
           <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
-            Radar 2027
+            Radar de áreas
           </h2>
         </div>
 
-        <div className="min-h-[26px] flex items-center">
+        <div className="min-h-[26px] flex items-center max-w-full">
           {activeDatum ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] tabular-nums">
-              <span className="text-[var(--accent-lime-text)]">
-                {GOAL_AREA_LABELS[activeDatum.area]}:
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] tabular-nums max-w-full">
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  GOAL_CATEGORY_COLOR_CLASSES[activeDatum.color]?.dot ??
+                  "bg-[var(--accent-lime-fill)]"
+                }`}
+              />
+              <span className="text-[var(--accent-lime-text)] truncate max-w-[140px]">
+                {activeDatum.label}:
               </span>
               <span>{activeDatum.progress}%</span>
-              <span className="text-[var(--text-secondary)]">
+              <span className="text-[var(--text-secondary)] shrink-0">
                 ({activeDatum.count}{" "}
                 {activeDatum.count === 1 ? "meta" : "metas"})
               </span>
@@ -89,11 +109,11 @@ export function LifeAreasRadarChart({
         </div>
       </div>
 
-      <div className="w-full max-w-[340px] mx-auto">
+      <div className="w-full max-w-[420px] mx-auto px-1">
         <svg
-          viewBox="0 0 420 290"
+          viewBox="0 0 410 304"
           role="img"
-          aria-label="Gráfico de radar do progresso médio nas cinco áreas da vida"
+          aria-label={`Gráfico de radar do progresso médio nas ${data.length} áreas da vida`}
           className="w-full h-auto overflow-visible select-none"
         >
           <defs>
@@ -123,11 +143,11 @@ export function LifeAreasRadarChart({
             </linearGradient>
           </defs>
 
-          {/* Concentric pentagon web levels */}
+          {/* Concentric N-gon web levels */}
           {LEVELS.map((level) => {
             const pts = angles
               .map((a) => {
-                const p = polarToCartesian(a, RADIUS * level);
+                const p = polarToCartesian(a, radius * level);
                 return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
               })
               .join(" ");
@@ -146,7 +166,7 @@ export function LifeAreasRadarChart({
 
           {/* Radial spokes */}
           {angles.map((a, idx) => {
-            const end = polarToCartesian(a, RADIUS);
+            const end = polarToCartesian(a, radius);
             return (
               <line
                 key={data[idx].area}
@@ -160,7 +180,7 @@ export function LifeAreasRadarChart({
             );
           })}
 
-          {/* When all areas are 0%, render a single discreet neutral center dot (zero stacked dots!) */}
+          {/* Single discreet neutral center dot when all areas are 0% */}
           {!hasAnyProgress ? (
             <circle
               cx={CENTER_X}
@@ -181,39 +201,38 @@ export function LifeAreasRadarChart({
             />
           )}
 
-          {/* Vertices (> 0% only) & Interactive Outer Axis Labels (all 5 areas) */}
+          {/* Vertices (> 0% only) & Interactive Outer Axis Labels (dynamic N areas) */}
           {data.map((d, idx) => {
             const ratio = Math.max(0, Math.min(1, d.progress / 100));
-            const vertex = polarToCartesian(angles[idx], RADIUS * ratio);
-            const labelPos = polarToCartesian(angles[idx], LABEL_RADIUS);
-            const isFocused = focusedIndex === idx;
+            const vertex = polarToCartesian(angles[idx], radius * ratio);
+            const labelPos = polarToCartesian(angles[idx], labelRadius);
+            const isFocused = focusedArea === d.area;
 
             let textAnchor: "start" | "middle" | "end" = "middle";
             let labelX = labelPos.x;
-            if (labelPos.x < CENTER_X - 24) {
+            if (labelPos.x < CENTER_X - 20) {
               textAnchor = "end";
               labelX = labelPos.x - 4;
-            } else if (labelPos.x > CENTER_X + 24) {
+            } else if (labelPos.x > CENTER_X + 20) {
               textAnchor = "start";
               labelX = labelPos.x + 4;
             }
 
             const labelYOffset =
-              labelPos.y < CENTER_Y - 50
-                ? -7
-                : labelPos.y > CENTER_Y + 50
-                  ? 12
+              labelPos.y < CENTER_Y - 56
+                ? -6
+                : labelPos.y > CENTER_Y + 56
+                  ? 11
                   : 2;
 
             return (
               <g key={d.area}>
-                {/* Highlighted vertex dot ONLY when area progress > 0 */}
                 {d.progress > 0 && (
                   <g
-                    onMouseEnter={() => setFocusedIndex(idx)}
-                    onMouseLeave={() => setFocusedIndex(null)}
+                    onMouseEnter={() => setFocusedArea(d.area)}
+                    onMouseLeave={() => setFocusedArea(null)}
                     onClick={() => {
-                      setFocusedIndex(idx);
+                      setFocusedArea(d.area);
                       onSelectArea?.(d.area);
                     }}
                     className="cursor-pointer"
@@ -253,17 +272,16 @@ export function LifeAreasRadarChart({
                   </g>
                 )}
 
-                {/* Always-interactive outer axis label (works smoothly even at 0%) */}
                 <g
                   role="button"
                   tabIndex={0}
-                  aria-label={`${GOAL_AREA_LABELS[d.area]}: ${d.progress}% (${d.count} metas)`}
-                  onMouseEnter={() => setFocusedIndex(idx)}
-                  onMouseLeave={() => setFocusedIndex(null)}
-                  onFocus={() => setFocusedIndex(idx)}
-                  onBlur={() => setFocusedIndex(null)}
+                  aria-label={`${d.label}: ${d.progress}% (${d.count} ${d.count === 1 ? "meta" : "metas"})`}
+                  onMouseEnter={() => setFocusedArea(d.area)}
+                  onMouseLeave={() => setFocusedArea(null)}
+                  onFocus={() => setFocusedArea(d.area)}
+                  onBlur={() => setFocusedArea(null)}
                   onClick={() => {
-                    setFocusedIndex(idx);
+                    setFocusedArea(d.area);
                     onSelectArea?.(d.area);
                   }}
                   onKeyDown={(e) => {
@@ -278,7 +296,9 @@ export function LifeAreasRadarChart({
                     x={labelX}
                     y={labelPos.y + labelYOffset}
                     textAnchor={textAnchor}
-                    className={`font-display text-[12px] font-semibold transition-colors ${
+                    className={`font-display ${
+                      isDense ? "text-[12px]" : "text-[13px]"
+                    } font-semibold transition-colors ${
                       isFocused
                         ? "fill-[var(--accent-lime-text)]"
                         : "fill-[var(--text-primary)]"
@@ -288,9 +308,11 @@ export function LifeAreasRadarChart({
                   </text>
                   <text
                     x={labelX}
-                    y={labelPos.y + labelYOffset + 15}
+                    y={labelPos.y + labelYOffset + 14}
                     textAnchor={textAnchor}
-                    className={`text-[11px] font-bold tabular-nums ${
+                    className={`${
+                      isDense ? "text-[11px]" : "text-[11.5px]"
+                    } font-bold tabular-nums ${
                       d.progress > 0
                         ? "fill-[var(--accent-lime-text)]"
                         : "fill-[var(--text-secondary)]"
