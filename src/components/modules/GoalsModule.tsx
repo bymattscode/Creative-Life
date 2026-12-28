@@ -169,65 +169,6 @@ function getCountdownInfo(
   };
 }
 
-interface RunningTimeInfo {
-  elapsedPct: number;
-  summaryText: string;
-  targetLabel: string;
-  isOverdue: boolean;
-}
-
-function getRunningTimeInfo(
-  goal: Goal2027,
-  todayKey: string
-): RunningTimeInfo | null {
-  if (goal.progress >= 100) return null;
-  if (!goal.targetDate || !DATE_KEY_RE.test(goal.targetDate)) return null;
-  const createdKey = extractCreatedDateKey(goal.createdAt);
-  if (!createdKey) return null;
-
-  const daysRemaining = diffDateKeys(todayKey, goal.targetDate);
-  const totalDays = Math.max(
-    1,
-    daysRemaining,
-    diffDateKeys(createdKey, goal.targetDate)
-  );
-  const elapsedDays = Math.max(
-    0,
-    Math.min(totalDays, diffDateKeys(createdKey, todayKey))
-  );
-  const elapsedPct =
-    daysRemaining < 0
-      ? 100
-      : Math.max(2, Math.min(100, Math.round((elapsedDays / totalDays) * 100)));
-  const targetLabel = formatTargetDateLabel(goal.targetDate, todayKey);
-
-  if (daysRemaining < 0) {
-    const overdue = Math.abs(daysRemaining);
-    return {
-      elapsedPct: 100,
-      summaryText: `Prazo encerrado há ${overdue} ${overdue === 1 ? "dia" : "dias"}`,
-      targetLabel,
-      isOverdue: true,
-    };
-  }
-
-  if (daysRemaining === 0) {
-    return {
-      elapsedPct: 100,
-      summaryText: "Último dia do prazo",
-      targetLabel,
-      isOverdue: false,
-    };
-  }
-
-  return {
-    elapsedPct,
-    summaryText: `${daysRemaining === 1 ? "Resta" : "Restam"} ${daysRemaining} de ${totalDays} ${totalDays === 1 ? "dia" : "dias"}`,
-    targetLabel,
-    isOverdue: false,
-  };
-}
-
 const COUNTDOWN_TONE_CLASSES: Record<CountdownBadgeInfo["tone"], string> = {
   done: "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]",
   overdue:
@@ -518,7 +459,7 @@ function GoalFormContent({
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {horizonShortcuts.map((shortcut) => {
             const active = horizon === shortcut.id;
             return (
@@ -526,7 +467,7 @@ function GoalFormContent({
                 key={shortcut.id}
                 type="button"
                 onClick={() => handleSelectHorizon(shortcut.id)}
-                className={`rounded-xl border px-2.5 py-1.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`rounded-full border px-3 py-1.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                   active
                     ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
                     : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
@@ -653,7 +594,7 @@ function GoalFormContent({
         </div>
       </div>
 
-      <div className="pt-3 border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
+      <div className="sticky bottom-0 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3.5 pb-1 mt-4 bg-[var(--surface-popover)]/95 backdrop-blur-md border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
         {editingGoal && onDelete ? (
           <button
             type="button"
@@ -1177,7 +1118,7 @@ function MilestonesModalContent({
       </form>
 
       {/* Footer */}
-      <div className="pt-3 border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
+      <div className="sticky bottom-0 -mx-5 sm:-mx-6 px-5 sm:px-6 pt-3.5 pb-1 mt-4 bg-[var(--surface-popover)]/95 backdrop-blur-md border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onEditGoal}
@@ -1486,13 +1427,12 @@ export function GoalsModule() {
 
           {goalCategories.map((cat) => {
             const active = effectiveAreaFilter === cat.id;
-            const colorStyle = GOAL_CATEGORY_COLOR_CLASSES[cat.color];
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setAreaFilter(cat.id)}
-                className={`relative inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                className={`relative rounded-full border px-4 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? "border-transparent text-[#09090B]"
                     : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1505,12 +1445,6 @@ export function GoalsModule() {
                     className="absolute inset-0 rounded-full bg-[#B8FF00] lime-glow"
                   />
                 )}
-                <span
-                  aria-hidden="true"
-                  className={`relative z-10 h-1.5 w-1.5 rounded-full ${
-                    active ? "bg-[#09090B]" : colorStyle.dot
-                  }`}
-                />
                 <span className="relative z-10">{cat.name}</span>
               </button>
             );
@@ -1526,8 +1460,8 @@ export function GoalsModule() {
           </button>
         </div>
 
-        {/* Discreet Secondary Bar: Horizon Filter + Sort Select */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-2.5">
+        {/* Light, Unboxed Secondary Bar: Horizon Filter + Sort Select */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] mr-1">
               <Clock className="h-3 w-3" />
@@ -1581,7 +1515,7 @@ export function GoalsModule() {
         </div>
       </div>
 
-      {/* Goals Grid (items-start prevents expanding one card from stretching neighbor) */}
+      {/* Uniform-Alignment Goals Grid */}
       {filteredGoals.length === 0 ? (
         <GlassCard padding="lg" className="text-center">
           <Target className="mx-auto h-7 w-7 text-[var(--accent-lime-text)]" />
@@ -1619,7 +1553,7 @@ export function GoalsModule() {
           </div>
         </GlassCard>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
           {filteredGoals.map((goal) => {
             const hasMilestones = goal.milestones.length > 0;
             const doneMilestones = goal.milestones.filter(
@@ -1635,22 +1569,17 @@ export function GoalsModule() {
               : GOAL_CATEGORY_COLOR_CLASSES.purple;
 
             const countdown = getCountdownInfo(goal, todayKey);
-            const runningTime = getRunningTimeInfo(goal, todayKey);
 
             return (
-              <GlassCard key={goal.id} padding="md">
-                <div className="flex flex-col justify-between gap-4">
+              <GlassCard key={goal.id} padding="md" className="h-full">
+                <div className="h-full flex flex-col justify-between">
                   {/* Top Section */}
                   <div className="min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold max-w-full ${categoryStyle.badge}`}
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold max-w-full ${categoryStyle.badge}`}
                         >
-                          <span
-                            aria-hidden="true"
-                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${categoryStyle.dot}`}
-                          />
                           <span className="truncate">{categoryName}</span>
                         </span>
 
@@ -1713,34 +1642,11 @@ export function GoalsModule() {
                         {goal.description}
                       </p>
                     )}
-
-                    {/* Discreet Running-Time Micro Indicator */}
-                    {runningTime && (
-                      <div className="mt-3 space-y-1">
-                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--text-secondary)] tabular-nums">
-                          <span>{runningTime.summaryText}</span>
-                          <span>Alvo: {runningTime.targetLabel}</span>
-                        </div>
-                        <div
-                          aria-hidden="true"
-                          className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]"
-                        >
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              runningTime.isOverdue
-                                ? "bg-red-500/75"
-                                : "bg-[var(--text-muted)]/60"
-                            }`}
-                            style={{ width: `${runningTime.elapsedPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
                   </div>
 
-                  {/* Bottom Progress Section */}
+                  {/* Fixed Bottom Progress Section (Single Progress Bar) */}
                   {!hasMilestones ? (
-                    <div className="space-y-2.5">
+                    <div className="mt-auto pt-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 min-h-[28px]">
                         {editingPctGoalId === goal.id ? (
                           <div className="inline-flex items-center gap-1">
@@ -1828,7 +1734,7 @@ export function GoalsModule() {
                       />
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
+                    <div className="mt-auto pt-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 min-h-[28px]">
                         <span className="font-display text-xl font-bold text-[var(--accent-lime-text)] tabular-nums">
                           {goal.progress}%
@@ -1838,7 +1744,7 @@ export function GoalsModule() {
                           type="button"
                           onClick={() => toggleExpandMilestones(goal.id)}
                           aria-expanded={isExpanded}
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors tabular-nums cursor-pointer ${
+                          className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors tabular-nums cursor-pointer ${
                             isExpanded
                               ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
                               : "border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)]"
