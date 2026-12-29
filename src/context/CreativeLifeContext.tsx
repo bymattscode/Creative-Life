@@ -17,6 +17,7 @@ import {
 } from "@/lib/date-utils";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { trackEvent } from "@/lib/analytics/events";
 import {
   clearPushPromptDismissed,
   getBrowserTimezone,
@@ -1272,12 +1273,28 @@ export function CreativeLifeProvider({
         recurrence: input.recurrence ?? { type: "none" },
         completedDates: [],
       };
+      const hadZeroTasksBefore = latestStateRef.current.tasks.length === 0;
+
       commitState((prev) => ({
         ...prev,
         tasks: [newTask, ...prev.tasks],
       }));
+
+      if (!sandboxMode && hadZeroTasksBefore && typeof window !== "undefined") {
+        const firstTaskKey = `cl_first_task_tracked:${userId ?? "local"}`;
+        try {
+          if (!window.localStorage.getItem(firstTaskKey)) {
+            window.localStorage.setItem(firstTaskKey, "1");
+            trackEvent("onboarding_first_task_created", {
+              source: activeModuleState,
+            });
+          }
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
     },
-    [commitState]
+    [activeModuleState, commitState, sandboxMode, userId]
   );
 
   const updateTask = useCallback(
@@ -1530,6 +1547,10 @@ export function CreativeLifeProvider({
 
   const toggleBooleanHabit = useCallback(
     (habitId: string, dateKey: string) => {
+      const prevVal =
+        latestStateRef.current.habitLogs[dateKey]?.[habitId] ?? 0;
+      const completing = prevVal < 1;
+
       commitState((prev) => {
         const dayLog = prev.habitLogs[dateKey] ?? {};
         const current = dayLog[habitId] ?? 0;
@@ -1545,13 +1566,25 @@ export function CreativeLifeProvider({
           },
         };
       });
+
+      if (!sandboxMode && completing) {
+        trackEvent("habit_completed", { habit_kind: "boolean" });
+      }
     },
-    [commitState]
+    [commitState, sandboxMode]
   );
 
   const setHabitValue = useCallback(
     (habitId: string, dateKey: string, value: number) => {
       const safe = Math.max(0, Math.round(value));
+      const targetHabit = latestStateRef.current.habits.find(
+        (h) => h.id === habitId
+      );
+      const prevVal =
+        latestStateRef.current.habitLogs[dateKey]?.[habitId] ?? 0;
+      const target = targetHabit?.dailyTarget ?? 1;
+      const completing = prevVal < target && safe >= target;
+
       commitState((prev) => {
         const dayLog = prev.habitLogs[dateKey] ?? {};
         return {
@@ -1565,12 +1598,27 @@ export function CreativeLifeProvider({
           },
         };
       });
+
+      if (!sandboxMode && completing) {
+        trackEvent("habit_completed", {
+          habit_kind: targetHabit?.kind ?? "quantitative",
+        });
+      }
     },
-    [commitState]
+    [commitState, sandboxMode]
   );
 
   const addHabitValue = useCallback(
     (habitId: string, dateKey: string, delta: number) => {
+      const targetHabit = latestStateRef.current.habits.find(
+        (h) => h.id === habitId
+      );
+      const prevVal =
+        latestStateRef.current.habitLogs[dateKey]?.[habitId] ?? 0;
+      const nextValEstimate = Math.max(0, prevVal + delta);
+      const target = targetHabit?.dailyTarget ?? 1;
+      const completing = prevVal < target && nextValEstimate >= target;
+
       commitState((prev) => {
         const dayLog = prev.habitLogs[dateKey] ?? {};
         const current = dayLog[habitId] ?? 0;
@@ -1586,8 +1634,14 @@ export function CreativeLifeProvider({
           },
         };
       });
+
+      if (!sandboxMode && completing) {
+        trackEvent("habit_completed", {
+          habit_kind: targetHabit?.kind ?? "quantitative",
+        });
+      }
     },
-    [commitState]
+    [commitState, sandboxMode]
   );
 
   const activeWaterHabit = useMemo(() => {
@@ -1717,8 +1771,15 @@ export function CreativeLifeProvider({
         ...prev,
         goals: [created, ...prev.goals],
       }));
+
+      if (!sandboxMode) {
+        trackEvent("goal_created", {
+          area: goal.area,
+          horizon: goal.horizon ?? "custom",
+        });
+      }
     },
-    [commitState]
+    [commitState, sandboxMode]
   );
 
   const updateGoal = useCallback(

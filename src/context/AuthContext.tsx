@@ -25,6 +25,33 @@ import {
   sanitizeDisplayName,
 } from "@/lib/password-policy";
 import { LEGAL_LAST_UPDATED } from "@/config/legal";
+import { useCookieConsent } from "@/context/CookieConsentContext";
+import {
+  fetchUserProfile,
+  upsertUserProfile,
+} from "@/lib/storage/user-profile-repo";
+import {
+  normalizeWhatsappToE164Digits,
+  WHATSAPP_INVALID_ERROR,
+} from "@/lib/whatsapp";
+import { getCapturedUtmSource } from "@/lib/analytics/utm";
+import {
+  identifyAnalyticsUser,
+  resetAnalyticsUser,
+  trackEvent,
+  usePostHogReady,
+} from "@/lib/analytics/events";
+
+const GOOGLE_SIGNUP_INTENT_KEY = "cl_google_signup_intent";
+const RECENT_SIGNUP_WINDOW_MS = 5 * 60 * 1000;
+
+function isRecentlyCreatedUser(createdAt: string | undefined): boolean {
+  if (!createdAt) return false;
+  const createdMs = Date.parse(createdAt);
+  if (!Number.isFinite(createdMs)) return false;
+  const ageMs = Date.now() - createdMs;
+  return ageMs >= -60_000 && ageMs <= RECENT_SIGNUP_WINDOW_MS;
+}
 
 const NEUTRAL_SIGNUP_CONFIRM_INFO =
   "Se este e-mail ainda não estiver cadastrado, enviamos um link de confirmação. Verifique sua caixa de entrada.";
@@ -71,14 +98,24 @@ export interface AuthContextValue {
   authEmail: string | null;
   authAvatarUrl: string | null;
   authProviders: string[];
-  signInWithGoogle: () => Promise<AuthActionResult>;
+  userWhatsapp: string | null;
+  isUserProfileLoaded: boolean;
+  isUserProfileUnavailable: boolean;
+  signInWithGoogle: (options?: {
+    isSignup?: boolean;
+  }) => Promise<AuthActionResult>;
   signInWithEmail: (
     email: string,
     password: string
   ) => Promise<AuthActionResult>;
   signUpWithEmail: (
     email: string,
-    password: string
+    password: string,
+    whatsapp: string
+  ) => Promise<AuthActionResult>;
+  saveUserWhatsapp: (
+    rawWhatsapp: string,
+    source: "signup" | "first_access_modal" | "settings"
   ) => Promise<AuthActionResult>;
   updateDisplayName: (fullName: string) => Promise<AuthActionResult>;
   updatePassword: (
@@ -290,10 +327,18 @@ function translateAuthError(error: AuthError | unknown): string {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { hasAnalyticsConsent } = useCookieConsent();
+  const isPostHogReady = usePostHogReady();
   const [session, setSession] = useState<Session | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(
     isSupabaseConfigured
   );
+  const [userWhatsapp, setUserWhatsapp] = useState<string | null>(null);
+  const [loadedProfileUserId, setLoadedProfileUserId] = useState<string | null>(
+    null
+  );
+  const [isUserProfileUnavailable, setIsUserProfileUnavailable] =
+    useState<boolean>(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -329,34 +374,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signInWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
-    if (!isSupabaseConfigured || !supabase) {
-      return {
-        ok: false,
-        error: "Autenticação em nuvem não configurada neste ambiente.",
-      };
-    }
-
-    try {
-      const redirectTo =
-        typeof window !== "undefined" ? window.location.origin : undefined;
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo,
-        },
-      });
-
-      if (error) {
-        return { ok: false, error: translateAuthError(error) };
+  const signInWithGoogle = useCallback(
+    async (options?: { isSignup?: boolean }): Promise<AuthActionResult> => {
+      if (!isSupabaseConfigured || !supabase) {
+        return {
+          ok: false,
+          error: "Autenticação em nuvem não configurada neste ambiente.",
+        };
       }
 
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: translateAuthError(err) };
-    }
-  }, []);
+      try {
+        if (options?.isSignup && typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem(GOOGLE_SIGNUP_INTENT_KEY, "1");
+          } catch {
+            // Ignore sessionStorage restrictions
+          }
+        }
+
+        const redirectTo =
+          typeof window !== "undefined" ? window.location.origin : undefined;
+
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo,
+          },
+        });
+
+        if (error) {
+          if (options?.isSignup && typeof window !== "undefined") {
+            try {
+              window.sessionStorage.removeItem(GOOGLE_SIGNUP_INTENT_KEY);
+            } catch {
+              // Ignore
+            }
+          }
+          return { ok: false, error: translateAuthError(error) };
+        }
+
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: translateAuthError(err) };
+      }
+    },
+    []
+  );
 
   const signInWithEmail = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
@@ -394,7 +457,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signUpWithEmail = useCallback(
-    async (email: string, password: string): Promise<AuthActionResult> => {
+    async (
+      email: string,
+      password: string,
+      rawWhatsapp: string
+    ): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured || !supabase) {
         return {
           ok: false,
@@ -406,12 +473,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!normalizedEmail || !normalizedEmail.includes("@")) {
         return { ok: false, error: "Informe um endereço de e-mail válido." };
       }
+      const normalizedWhatsapp = normalizeWhatsappToE164Digits(rawWhatsapp);
+      if (!normalizedWhatsapp) {
+        return { ok: false, error: WHATSAPP_INVALID_ERROR };
+      }
       if (!evaluatePasswordStrength(password).isStrong) {
         return {
           ok: false,
           error: PASSWORD_POLICY_ERROR,
         };
       }
+
+      const utmSource = getCapturedUtmSource();
 
       try {
         const emailRedirectTo =
@@ -425,6 +498,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             data: {
               terms_accepted_at: new Date().toISOString(),
               terms_version: LEGAL_LAST_UPDATED,
+              whatsapp: normalizedWhatsapp,
+              ...(utmSource ? { utm_source: utmSource } : {}),
             },
           },
         });
@@ -444,14 +519,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
-        if (!data.session) {
-          return {
-            ok: true,
-            info: NEUTRAL_SIGNUP_CONFIRM_INFO,
-          };
+        // Confirmed new email registration (not a duplicate email)
+        trackEvent("signup_completed", { method: "email" });
+
+        if (data.session && data.user) {
+          const { error: profileErr } = await upsertUserProfile({
+            user_id: data.user.id,
+            email: normalizedEmail,
+            full_name: extractDisplayName(data.user),
+            whatsapp: normalizedWhatsapp,
+            utm_source: utmSource,
+          });
+          if (!profileErr) {
+            setUserWhatsapp(normalizedWhatsapp);
+            setLoadedProfileUserId(data.user.id);
+            setIsUserProfileUnavailable(false);
+            trackEvent("whatsapp_saved", { source: "signup" });
+          }
+          return { ok: true };
         }
 
-        return { ok: true };
+        return {
+          ok: true,
+          info: NEUTRAL_SIGNUP_CONFIRM_INFO,
+        };
       } catch (err) {
         return { ok: false, error: translateAuthError(err) };
       }
@@ -465,6 +556,211 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const authEmail = user?.email ?? null;
   const authAvatarUrl = useMemo(() => extractAvatarUrl(user), [user]);
   const authProviders = useMemo(() => extractAuthProviders(user), [user]);
+  const isUserProfileLoaded =
+    !isSupabaseConfigured ||
+    !currentSessionUserId ||
+    loadedProfileUserId === currentSessionUserId;
+
+  // Hydrate / backfill public.user_profiles on sign-in
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !currentSessionUserId || !user) {
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          setUserWhatsapp(null);
+          setLoadedProfileUserId(null);
+          setIsUserProfileUnavailable(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const activeUserId = currentSessionUserId;
+    const activeUser = user;
+    let cancelled = false;
+
+    async function hydrateUserProfile() {
+      const { profile, error, tableMissing } =
+        await fetchUserProfile(activeUserId);
+      if (cancelled) return;
+
+      // Never overwrite or prompt if table is missing or fetch failed transiently
+      if (error || tableMissing) {
+        setIsUserProfileUnavailable(true);
+        setLoadedProfileUserId(activeUserId);
+        return;
+      }
+
+      setIsUserProfileUnavailable(false);
+
+      let hadGoogleSignupIntent = false;
+      if (typeof window !== "undefined") {
+        try {
+          hadGoogleSignupIntent =
+            window.sessionStorage.getItem(GOOGLE_SIGNUP_INTENT_KEY) === "1";
+          if (hadGoogleSignupIntent) {
+            window.sessionStorage.removeItem(GOOGLE_SIGNUP_INTENT_KEY);
+          }
+        } catch {
+          hadGoogleSignupIntent = false;
+        }
+      }
+
+      if (
+        hadGoogleSignupIntent &&
+        !profile &&
+        isRecentlyCreatedUser(activeUser.created_at)
+      ) {
+        trackEvent("signup_completed", { method: "google" });
+      }
+
+      if (profile) {
+        const storedWhatsapp = profile.whatsapp?.trim() || null;
+        if (!storedWhatsapp) {
+          const metaWhatsappRaw =
+            activeUser.user_metadata &&
+            typeof activeUser.user_metadata === "object"
+              ? activeUser.user_metadata.whatsapp
+              : undefined;
+          const normalizedMetaWhatsapp =
+            typeof metaWhatsappRaw === "string"
+              ? normalizeWhatsappToE164Digits(metaWhatsappRaw)
+              : null;
+
+          if (normalizedMetaWhatsapp) {
+            const { profile: updated } = await upsertUserProfile({
+              user_id: activeUserId,
+              email: activeUser.email ?? profile.email,
+              full_name: extractDisplayName(activeUser) ?? profile.full_name,
+              whatsapp: normalizedMetaWhatsapp,
+              utm_source: profile.utm_source ?? getCapturedUtmSource(),
+            });
+            if (cancelled) return;
+            setUserWhatsapp(updated?.whatsapp ?? normalizedMetaWhatsapp);
+            setLoadedProfileUserId(activeUserId);
+            trackEvent("whatsapp_saved", { source: "signup" });
+            return;
+          }
+        }
+
+        setUserWhatsapp(storedWhatsapp);
+        setLoadedProfileUserId(activeUserId);
+        return;
+      }
+
+      // Profile row does not exist yet: sync metadata whatsapp (email confirmation) or seed base profile
+      const metaObj =
+        activeUser.user_metadata && typeof activeUser.user_metadata === "object"
+          ? (activeUser.user_metadata as Record<string, unknown>)
+          : {};
+      const metaWhatsapp =
+        typeof metaObj.whatsapp === "string"
+          ? normalizeWhatsappToE164Digits(metaObj.whatsapp)
+          : null;
+      const metaUtm =
+        typeof metaObj.utm_source === "string" && metaObj.utm_source.trim()
+          ? metaObj.utm_source.trim().slice(0, 120)
+          : getCapturedUtmSource();
+
+      const { profile: created, error: createErr } = await upsertUserProfile({
+        user_id: activeUserId,
+        email: activeUser.email ?? null,
+        full_name: extractDisplayName(activeUser),
+        whatsapp: metaWhatsapp,
+        utm_source: metaUtm,
+      });
+
+      if (cancelled) return;
+
+      const resolvedWhatsapp = created?.whatsapp ?? metaWhatsapp ?? null;
+      setUserWhatsapp(resolvedWhatsapp);
+      setLoadedProfileUserId(activeUserId);
+
+      if (metaWhatsapp && !createErr) {
+        trackEvent("whatsapp_saved", { source: "signup" });
+      }
+    }
+
+    void hydrateUserProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSessionUserId, user]);
+
+  // Identify authenticated user in PostHog once PostHog is initialized and consent is active
+  useEffect(() => {
+    if (
+      !currentSessionUserId ||
+      !isUserProfileLoaded ||
+      !hasAnalyticsConsent ||
+      !isPostHogReady
+    ) {
+      return;
+    }
+    identifyAnalyticsUser(currentSessionUserId, {
+      email: authEmail ?? undefined,
+      whatsapp: userWhatsapp ?? undefined,
+    });
+  }, [
+    currentSessionUserId,
+    authEmail,
+    userWhatsapp,
+    isUserProfileLoaded,
+    hasAnalyticsConsent,
+    isPostHogReady,
+  ]);
+
+  const saveUserWhatsapp = useCallback(
+    async (
+      rawWhatsapp: string,
+      source: "signup" | "first_access_modal" | "settings"
+    ): Promise<AuthActionResult> => {
+      if (!isSupabaseConfigured || !supabase || !currentSessionUserId) {
+        return {
+          ok: false,
+          error: "Entre na sua conta para salvar seu WhatsApp.",
+        };
+      }
+
+      const normalized = normalizeWhatsappToE164Digits(rawWhatsapp);
+      if (!normalized) {
+        return { ok: false, error: WHATSAPP_INVALID_ERROR };
+      }
+
+      const { error } = await upsertUserProfile({
+        user_id: currentSessionUserId,
+        email: authEmail,
+        full_name: authDisplayName,
+        whatsapp: normalized,
+        utm_source: getCapturedUtmSource(),
+      });
+
+      if (error) {
+        return { ok: false, error };
+      }
+
+      setUserWhatsapp(normalized);
+      setLoadedProfileUserId(currentSessionUserId);
+      setIsUserProfileUnavailable(false);
+      trackEvent("whatsapp_saved", { source });
+
+      if (hasAnalyticsConsent) {
+        identifyAnalyticsUser(currentSessionUserId, {
+          email: authEmail ?? undefined,
+          whatsapp: normalized,
+        });
+      }
+
+      return {
+        ok: true,
+        info: "WhatsApp salvo com sucesso.",
+      };
+    },
+    [authDisplayName, authEmail, currentSessionUserId, hasAnalyticsConsent]
+  );
 
   const updateDisplayName = useCallback(
     async (fullName: string): Promise<AuthActionResult> => {
@@ -497,6 +793,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             prev ? { ...prev, user: data.user } : prev
           );
         }
+
+        void upsertUserProfile({
+          user_id: currentSessionUserId,
+          full_name: trimmed,
+        });
 
         return {
           ok: true,
@@ -646,6 +947,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearStateForKey(getUserStorageKey(activeUserId));
       clearStateForKey(DEFAULT_STORAGE_KEY);
       await unsubscribeBrowserPush().catch(() => {});
+      resetAnalyticsUser();
 
       try {
         await supabase.auth.signOut();
@@ -653,6 +955,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Ignore network sign-out error after account deletion
       }
       setSession(null);
+      setUserWhatsapp(null);
+      setLoadedProfileUserId(null);
+      setIsUserProfileUnavailable(false);
 
       const deletedAuthUser = data.deletedAuthUser === true;
       const requiresServiceRoleKey = data.requiresServiceRoleKey === true;
@@ -687,12 +992,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (currentUserId) {
       clearStateForKey(getUserStorageKey(currentUserId));
     }
+    resetAnalyticsUser();
     try {
       await supabase.auth.signOut();
     } catch {
       // Clear local session state even if network sign-out fails
     }
     setSession(null);
+    setUserWhatsapp(null);
+    setLoadedProfileUserId(null);
   }, [currentSessionUserId]);
 
   const value = useMemo<AuthContextValue>(
@@ -705,9 +1013,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authEmail,
       authAvatarUrl,
       authProviders,
+      userWhatsapp,
+      isUserProfileLoaded,
+      isUserProfileUnavailable,
       signInWithGoogle,
       signInWithEmail,
       signUpWithEmail,
+      saveUserWhatsapp,
       updateDisplayName,
       updatePassword,
       deleteAccount,
@@ -721,9 +1033,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authEmail,
       authAvatarUrl,
       authProviders,
+      userWhatsapp,
+      isUserProfileLoaded,
+      isUserProfileUnavailable,
       signInWithGoogle,
       signInWithEmail,
       signUpWithEmail,
+      saveUserWhatsapp,
       updateDisplayName,
       updatePassword,
       deleteAccount,

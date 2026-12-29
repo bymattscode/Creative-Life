@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   motion,
@@ -11,6 +11,8 @@ import {
 import { ArrowDownRight, ArrowRight, Moon, Sun } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { useCookieConsent } from "@/context/CookieConsentContext";
+import { captureUtmSourceFromUrl } from "@/lib/analytics/utm";
+import { trackEvent, usePostHogReady } from "@/lib/analytics/events";
 import {
   LEGAL_APP_NAME,
   LEGAL_CONTACT_EMAIL,
@@ -65,13 +67,27 @@ function getDesktopSnapshot(): boolean {
 export function LandingPage({ onOpenAuth }: LandingPageProps) {
   const { theme, toggleTheme } = useTheme();
   const { openPreferences } = useCookieConsent();
+  const isPostHogReady = usePostHogReady();
   const heroRef = useRef<HTMLElement>(null);
+  const hasTrackedLandingRef = useRef(false);
   const prefersReducedMotion = useReducedMotion();
   const isDesktop = useSyncExternalStore(
     subscribeDesktopMedia,
     getDesktopSnapshot,
     () => false
   );
+
+  useEffect(() => {
+    const utmSource = captureUtmSourceFromUrl();
+    if (!isPostHogReady || hasTrackedLandingRef.current) return;
+    hasTrackedLandingRef.current = true;
+    trackEvent("landing_viewed", utmSource ? { utm_source: utmSource } : undefined);
+  }, [isPostHogReady]);
+
+  const handleOpenAuth = (mode: "login" | "signup", source: string) => {
+    trackEvent("auth_modal_opened", { mode, source });
+    onOpenAuth(mode);
+  };
 
   const { scrollYProgress: heroScrollProgress } = useScroll({
     target: heroRef,
@@ -148,7 +164,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
 
               <button
                 type="button"
-                onClick={() => onOpenAuth("login")}
+                onClick={() => handleOpenAuth("login", "navbar")}
                 className="rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm font-display font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer whitespace-nowrap"
               >
                 Entrar
@@ -156,7 +172,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
 
               <button
                 type="button"
-                onClick={() => onOpenAuth("signup")}
+                onClick={() => handleOpenAuth("signup", "navbar")}
                 className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-display font-semibold text-[#09090B] transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
               >
                 Criar conta
@@ -215,7 +231,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                   <div className="mt-7 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => onOpenAuth("signup")}
+                      onClick={() => handleOpenAuth("signup", "hero")}
                       className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Começar gratuitamente</span>
@@ -326,7 +342,9 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
             </ScrollHeadingReveal>
 
             <ScrollStageReveal>
-              <InteractiveSandbox onOpenAuth={onOpenAuth} />
+              <InteractiveSandbox
+                onOpenAuth={(mode) => handleOpenAuth(mode, "sandbox")}
+              />
             </ScrollStageReveal>
           </section>
 
@@ -362,7 +380,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                   <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onOpenAuth("signup")}
+                      onClick={() => handleOpenAuth("signup", "final_cta")}
                       className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Começar gratuitamente</span>
@@ -371,7 +389,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
 
                     <button
                       type="button"
-                      onClick={() => onOpenAuth("login")}
+                      onClick={() => handleOpenAuth("login", "final_cta")}
                       className="inline-flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass-strong)] hover:bg-[var(--surface-hover)] px-6 py-3 font-display text-sm font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Entrar
@@ -433,14 +451,14 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               </button>
               <button
                 type="button"
-                onClick={() => onOpenAuth("login")}
+                onClick={() => handleOpenAuth("login", "footer")}
                 className="transition-colors hover:text-[var(--text-primary)] cursor-pointer"
               >
                 Entrar
               </button>
               <button
                 type="button"
-                onClick={() => onOpenAuth("signup")}
+                onClick={() => handleOpenAuth("signup", "footer")}
                 className="font-semibold text-[var(--accent-lime-text)] transition-opacity hover:opacity-85 cursor-pointer"
               >
                 Criar conta

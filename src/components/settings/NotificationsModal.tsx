@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertCircle,
   Bell,
@@ -27,6 +27,7 @@ import {
   unsubscribeBrowserPush,
 } from "@/lib/push/client";
 import { DEFAULT_PUSH_PREFS, type PushPrefs } from "@/lib/push/types";
+import { trackEvent } from "@/lib/analytics/events";
 import { GlassModal } from "@/components/ui/GlassModal";
 
 const emptySubscribe = () => () => {};
@@ -311,6 +312,7 @@ function NotificationsModalContent({
       }
       clearPushPromptDismissed();
       onActiveChange?.(true);
+      trackEvent("push_enabled", { auto_prompt: isAutoPrompt });
       setFeedback({
         type: "success",
         text: "Notificações ativadas neste dispositivo.",
@@ -728,9 +730,27 @@ export function NotificationsModal() {
     setPushActiveOnDevice,
   } = useCreativeLife();
 
+  const trackedOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (isNotificationsModalOpen && !trackedOpenRef.current) {
+      trackedOpenRef.current = true;
+      trackEvent("push_prompt_shown", {
+        auto_prompt: isNotificationsAutoPrompt,
+      });
+    } else if (!isNotificationsModalOpen) {
+      trackedOpenRef.current = false;
+    }
+  }, [isNotificationsModalOpen, isNotificationsAutoPrompt]);
+
   const handleClose = () => {
+    const dismissedAutoPrompt =
+      isNotificationsAutoPrompt && !pushActiveOnDevice;
+    if (dismissedAutoPrompt) {
+      trackEvent("push_dismissed", { reason: "closed" });
+    }
     closeNotificationsModal({
-      recordDismiss: isNotificationsAutoPrompt && !pushActiveOnDevice,
+      recordDismiss: dismissedAutoPrompt,
     });
   };
 
@@ -746,9 +766,10 @@ export function NotificationsModal() {
         <NotificationsModalContent
           isAutoPrompt={isNotificationsAutoPrompt}
           onActiveChange={setPushActiveOnDevice}
-          onDismissNow={() =>
-            closeNotificationsModal({ recordDismiss: true })
-          }
+          onDismissNow={() => {
+            trackEvent("push_dismissed", { reason: "later_button" });
+            closeNotificationsModal({ recordDismiss: true });
+          }}
         />
       )}
     </GlassModal>

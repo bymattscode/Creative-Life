@@ -25,6 +25,8 @@ import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { AccountSecurityModal } from "@/components/settings/AccountSecurityModal";
 import { NotificationsModal } from "@/components/settings/NotificationsModal";
+import { WhatsAppOnboardingModal } from "@/components/settings/WhatsAppOnboardingModal";
+import { trackEvent } from "@/lib/analytics/events";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { WeekModule } from "@/components/modules/WeekModule";
 import { HabitsModule } from "@/components/modules/HabitsModule";
@@ -152,7 +154,11 @@ function HydrationSkeleton({
   );
 }
 
-function NotificationsAutoPromptController() {
+function NotificationsAutoPromptController({
+  isBlockedByWhatsApp,
+}: {
+  isBlockedByWhatsApp: boolean;
+}) {
   const { user, isSupabaseEnabled } = useAuth();
   const { hasMadeChoice, isPreferencesOpen } = useCookieConsent();
   const { isIosSafari, isStandalone } = usePwaInstall();
@@ -191,6 +197,8 @@ function NotificationsAutoPromptController() {
   // Smoothly auto-open NotificationsModal (~1000ms) on first visit or after account reset
   useEffect(() => {
     if (isSandbox || !isSupabaseEnabled || !userId) return;
+    // Always wait until WhatsApp first-access check/modal is resolved
+    if (isBlockedByWhatsApp) return;
     // Wait until cookie banner and preferences modal are closed
     if (!hasMadeChoice || isPreferencesOpen) return;
     // Do not overlap with any open modal
@@ -234,6 +242,7 @@ function NotificationsAutoPromptController() {
     isSandbox,
     isSupabaseEnabled,
     userId,
+    isBlockedByWhatsApp,
     hasMadeChoice,
     isPreferencesOpen,
     isIosSafari,
@@ -255,8 +264,38 @@ interface GoogleCalendarToast {
   message: string;
 }
 
+function getWhatsAppDismissKey(userId: string): string {
+  return `cl_whatsapp_dismissed:${userId}`;
+}
+
+function isWhatsAppDismissedInSession(userId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage.getItem(getWhatsAppDismissKey(userId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markWhatsAppDismissedInSession(userId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(getWhatsAppDismissKey(userId), "1");
+  } catch {
+    // Ignore sessionStorage restrictions
+  }
+}
+
 function CreativeLifeShell() {
-  const { user, isAuthLoading, isSupabaseEnabled } = useAuth();
+  const {
+    user,
+    isAuthLoading,
+    isSupabaseEnabled,
+    userWhatsapp,
+    isUserProfileLoaded,
+    isUserProfileUnavailable,
+  } = useAuth();
+  const { hasMadeChoice, isPreferencesOpen } = useCookieConsent();
   const {
     state,
     isHydrated,
@@ -265,6 +304,35 @@ function CreativeLifeShell() {
   } = useCreativeLife();
   const [publicView, setPublicView] = useState<PublicView>("landing");
   const [gcalToast, setGcalToast] = useState<GoogleCalendarToast | null>(null);
+  const [whatsappDismissedUserId, setWhatsappDismissedUserId] = useState<
+    string | null
+  >(null);
+
+  const isWhatsAppDismissedForCurrentUser = Boolean(
+    user &&
+      (whatsappDismissedUserId === user.id ||
+        isWhatsAppDismissedInSession(user.id))
+  );
+
+  const shouldShowWhatsAppModal = Boolean(
+    isSupabaseEnabled &&
+      !isAuthLoading &&
+      user &&
+      isHydrated &&
+      state.profile.onboardingCompleted &&
+      hasMadeChoice &&
+      !isPreferencesOpen &&
+      isUserProfileLoaded &&
+      !isUserProfileUnavailable &&
+      !userWhatsapp &&
+      !isWhatsAppDismissedForCurrentUser
+  );
+
+  const isNotificationsBlockedByWhatsApp = Boolean(
+    isSupabaseEnabled &&
+      user &&
+      (!isUserProfileLoaded || shouldShowWhatsAppModal)
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -283,6 +351,7 @@ function CreativeLifeShell() {
 
       if (statusParam === "connected") {
         setGoogleCalendarSyncEnabled(true);
+        trackEvent("google_calendar_connected", { source: "oauth_callback" });
         setGcalToast({
           type: "connected",
           message: "Google Agenda conectado com sucesso!",
@@ -381,8 +450,19 @@ function CreativeLifeShell() {
         <MobileDock />
         <SettingsModal />
         <AccountSecurityModal />
+        <WhatsAppOnboardingModal
+          open={shouldShowWhatsAppModal}
+          onClose={() => {
+            if (user?.id) {
+              markWhatsAppDismissedInSession(user.id);
+              setWhatsappDismissedUserId(user.id);
+            }
+          }}
+        />
         <NotificationsModal />
-        <NotificationsAutoPromptController />
+        <NotificationsAutoPromptController
+          isBlockedByWhatsApp={isNotificationsBlockedByWhatsApp}
+        />
       </div>
     );
   };

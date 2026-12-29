@@ -7,11 +7,11 @@ const cspDirectives = [
   "frame-ancestors 'none'",
   "object-src 'none'",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.posthog.com",
   "style-src 'self' 'unsafe-inline'",
   process.env.NODE_ENV === "production"
-    ? "script-src 'self' 'unsafe-inline'"
-    : "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",
+    ? "script-src 'self' 'unsafe-inline' https://*.posthog.com"
+    : "script-src 'self' 'unsafe-inline' https://*.posthog.com https://va.vercel-scripts.com",
   ...(process.env.NODE_ENV === "production"
     ? ["upgrade-insecure-requests"]
     : []),

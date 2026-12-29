@@ -16,6 +16,13 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { evaluatePasswordStrength } from "@/lib/password-policy";
+import {
+  formatBrazilWhatsappMask,
+  isValidBrazilWhatsapp,
+  WHATSAPP_INVALID_ERROR,
+  WHATSAPP_LGPD_NOTICE,
+} from "@/lib/whatsapp";
+import { trackEvent } from "@/lib/analytics/events";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { PasswordStrengthMeter } from "@/components/ui/PasswordStrengthMeter";
@@ -65,6 +72,8 @@ export function AuthScreen({
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [whatsappTouched, setWhatsappTouched] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -77,6 +86,12 @@ export function AuthScreen({
 
   const isBusy = isEmailSubmitting || isGoogleSubmitting;
   const strength = evaluatePasswordStrength(password);
+  const whatsappValid = isValidBrazilWhatsapp(whatsapp);
+  const showWhatsappError =
+    mode === "signup" &&
+    whatsappTouched &&
+    whatsapp.trim().length > 0 &&
+    !whatsappValid;
   const passwordsMismatch =
     mode === "signup" &&
     confirmPassword.length > 0 &&
@@ -87,6 +102,7 @@ export function AuthScreen({
       ? !isBusy && email.trim().length > 0 && password.length > 0
       : !isBusy &&
         email.trim().length > 0 &&
+        whatsappValid &&
         strength.isStrong &&
         confirmPassword === password &&
         acceptedTerms;
@@ -98,6 +114,8 @@ export function AuthScreen({
     setShowPassword(false);
     setConfirmPassword("");
     setShowConfirmPassword(false);
+    setWhatsapp("");
+    setWhatsappTouched(false);
     setAcceptedTerms(false);
     setErrorMessage(null);
     setInfoMessage(null);
@@ -109,7 +127,11 @@ export function AuthScreen({
     setInfoMessage(null);
     setIsGoogleSubmitting(true);
 
-    const result = await signInWithGoogle();
+    if (mode === "signup") {
+      trackEvent("signup_started", { method: "google" });
+    }
+
+    const result = await signInWithGoogle({ isSignup: mode === "signup" });
     if (!result.ok) {
       setErrorMessage(
         result.error ?? "Não foi possível iniciar o login com Google."
@@ -120,16 +142,23 @@ export function AuthScreen({
 
   const handleEmailSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (mode === "signup") {
+      setWhatsappTouched(true);
+    }
     if (!canSubmitEmail) return;
 
     setErrorMessage(null);
     setInfoMessage(null);
     setIsEmailSubmitting(true);
 
+    if (mode === "signup") {
+      trackEvent("signup_started", { method: "email" });
+    }
+
     const result =
       mode === "login"
         ? await signInWithEmail(email, password)
-        : await signUpWithEmail(email, password);
+        : await signUpWithEmail(email, password, whatsapp);
 
     setIsEmailSubmitting(false);
 
@@ -327,6 +356,44 @@ export function AuthScreen({
                 className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[var(--text-secondary)] disabled:opacity-60"
               />
             </div>
+
+            {mode === "signup" && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="auth-whatsapp"
+                  className="block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  WhatsApp (com DDD)
+                </label>
+                <input
+                  id="auth-whatsapp"
+                  name="whatsapp"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  disabled={isBusy}
+                  value={whatsapp}
+                  onChange={(e) =>
+                    setWhatsapp(formatBrazilWhatsappMask(e.target.value))
+                  }
+                  onBlur={() => setWhatsappTouched(true)}
+                  placeholder="(61) 99999-8888"
+                  className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm tabular-nums placeholder:text-[var(--text-secondary)] disabled:opacity-60"
+                />
+                {showWhatsappError && (
+                  <p
+                    role="alert"
+                    className="text-xs font-medium text-red-600 dark:text-red-400"
+                  >
+                    {WHATSAPP_INVALID_ERROR}
+                  </p>
+                )}
+                <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  {WHATSAPP_LGPD_NOTICE}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label

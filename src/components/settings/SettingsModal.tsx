@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  AlertCircle,
   Bell,
   BellRing,
   Check,
@@ -11,11 +12,22 @@ import {
   Droplets,
   Eye,
   EyeOff,
+  Loader2,
+  MessageCircle,
   Plus,
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
+import {
+  formatBrazilWhatsappMask,
+  formatStoredWhatsappForDisplay,
+  isValidBrazilWhatsapp,
+  normalizeWhatsappToE164Digits,
+  WHATSAPP_INVALID_ERROR,
+  WHATSAPP_LGPD_NOTICE,
+} from "@/lib/whatsapp";
 import {
   MODULE_METADATA,
   storageRepository,
@@ -37,6 +49,7 @@ const ALL_MODULES: ModuleId[] = [
 ];
 
 function SettingsModalContent() {
+  const { user, isSupabaseEnabled, userWhatsapp, saveUserWhatsapp } = useAuth();
   const {
     state,
     todayKey,
@@ -54,10 +67,17 @@ function SettingsModalContent() {
     resetAccount,
   } = useCreativeLife();
 
+  const isCloudSignedIn = Boolean(isSupabaseEnabled && user && !isSandbox);
+
   const [name, setName] = useState(state.profile.name);
   const [waterGoalDraft, setWaterGoalDraft] = useState(
     String(state.profile.waterGoalMl)
   );
+  const [whatsappDraft, setWhatsappDraft] = useState(() =>
+    formatStoredWhatsappForDisplay(userWhatsapp)
+  );
+  const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [habitTargetDrafts, setHabitTargetDrafts] = useState<
     Record<string, string>
   >({});
@@ -72,8 +92,34 @@ function SettingsModalContent() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingProfile) return;
+
+    setWhatsappError(null);
+
+    if (isCloudSignedIn) {
+      const trimmedWhatsapp = whatsappDraft.trim();
+      if (trimmedWhatsapp.length > 0) {
+        if (!isValidBrazilWhatsapp(trimmedWhatsapp)) {
+          setWhatsappError(WHATSAPP_INVALID_ERROR);
+          return;
+        }
+        const normalizedNext = normalizeWhatsappToE164Digits(trimmedWhatsapp);
+        if (normalizedNext && normalizedNext !== userWhatsapp) {
+          setIsSavingProfile(true);
+          const saveRes = await saveUserWhatsapp(trimmedWhatsapp, "settings");
+          setIsSavingProfile(false);
+          if (!saveRes.ok) {
+            setWhatsappError(
+              saveRes.error ?? "Não foi possível salvar seu WhatsApp agora."
+            );
+            return;
+          }
+        }
+      }
+    }
+
     const parsedWater = Number(waterGoalDraft);
     const safeWater = Math.max(
       500,
@@ -178,12 +224,56 @@ function SettingsModalContent() {
           </div>
         </div>
 
+        {isCloudSignedIn && (
+          <div className="space-y-1.5">
+            <label
+              htmlFor="settings-whatsapp"
+              className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]"
+            >
+              <MessageCircle className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
+              WhatsApp (com DDD)
+            </label>
+            <input
+              id="settings-whatsapp"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              disabled={isSavingProfile}
+              value={whatsappDraft}
+              onChange={(e) => {
+                setWhatsappDraft(formatBrazilWhatsappMask(e.target.value));
+                if (whatsappError) setWhatsappError(null);
+              }}
+              placeholder="(61) 99999-8888"
+              className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm tabular-nums disabled:opacity-60"
+            />
+            {whatsappError && (
+              <p
+                role="alert"
+                className="flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+              >
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>{whatsappError}</span>
+              </p>
+            )}
+            <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+              {WHATSAPP_LGPD_NOTICE}
+            </p>
+          </div>
+        )}
+
         <div className="flex items-center gap-3">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
+            disabled={isSavingProfile}
+            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer disabled:opacity-60"
           >
-            {savedFeedback ? (
+            {isSavingProfile ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#09090B]" />
+                <span>Salvando...</span>
+              </>
+            ) : savedFeedback ? (
               <>
                 <Check className="h-3.5 w-3.5 stroke-[2.5]" />
                 <span>Salvo</span>
