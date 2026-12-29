@@ -12,6 +12,7 @@ interface GlassModalProps {
   title: string;
   description?: string;
   maxWidthClass?: string;
+  dismissible?: boolean;
   footer?: React.ReactNode;
   bodyClassName?: string;
   children: React.ReactNode;
@@ -25,6 +26,7 @@ export function GlassModal({
   title,
   description,
   maxWidthClass = "max-w-xl",
+  dismissible = true,
   footer,
   bodyClassName = "",
   children,
@@ -42,11 +44,52 @@ export function GlassModal({
 
     const releaseScrollLock = acquireBodyScrollLock();
 
+    const FOCUSABLE_SELECTOR = [
+      'a[href]',
+      'button:not([disabled])',
+      'input:not([disabled]):not([type="hidden"])',
+      'select:not([disabled])',
+      'textarea:not([disabled])',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(", ");
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        onClose();
+        if (dismissible) {
+          onClose();
+        }
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const container = dialogRef.current;
+        if (!container) return;
+
+        const focusables = Array.from(
+          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.getClientRects().length > 0);
+
+        if (focusables.length === 0) {
+          e.preventDefault();
+          container.focus();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+
+        if (e.shiftKey) {
+          if (!active || active === first || !container.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !container.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -57,7 +100,7 @@ export function GlassModal({
       releaseScrollLock();
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   if (!isClient) {
     return null;
@@ -77,7 +120,7 @@ export function GlassModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            onClick={onClose}
+            onClick={dismissible ? onClose : undefined}
             className="fixed inset-0 bg-[var(--backdrop-overlay)] backdrop-blur-md"
           />
 
@@ -104,14 +147,16 @@ export function GlassModal({
                   </p>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Fechar janela"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              {dismissible && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Fechar janela"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
 
             <div

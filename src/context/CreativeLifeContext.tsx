@@ -102,6 +102,10 @@ export interface CreativeLifeContextValue {
   isNotificationsAutoPrompt: boolean;
   openNotificationsModal: (options?: { autoPrompt?: boolean }) => void;
   closeNotificationsModal: (options?: { recordDismiss?: boolean }) => void;
+  isTutorialOpen: boolean;
+  setIsTutorialOpen: (open: boolean) => void;
+  hasSeenTutorial: boolean;
+  markTutorialSeen: () => void;
   pushActiveOnDevice: boolean;
   setPushActiveOnDevice: (active: boolean) => void;
   pushPromptResetSeq: number;
@@ -226,7 +230,9 @@ export interface CreativeLifeContextValue {
   deleteContentItem: (id: string) => void;
 
   // Account data actions
-  loadDemoData: () => Promise<void>;
+  importBackupState: (
+    imported: AppState
+  ) => Promise<{ ok: boolean; error?: string }>;
   resetAccount: () => Promise<void>;
 }
 
@@ -301,6 +307,8 @@ export function CreativeLifeProvider({
     useState(false);
   const [isNotificationsAutoPrompt, setIsNotificationsAutoPrompt] =
     useState(false);
+  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
+  const [tutorialSeenVersion, setTutorialSeenVersion] = useState(0);
   const [pushActiveOnDevice, setPushActiveOnDevice] = useState(false);
   const [pushPromptResetSeq, setPushPromptResetSeq] = useState(0);
   const [googleCalendarSyncEnabled, setGoogleCalendarSyncEnabled] =
@@ -327,6 +335,30 @@ export function CreativeLifeProvider({
 
   const isHydrated =
     targetHydrationKey !== null && hydratedKey === targetHydrationKey;
+
+  const hasSeenTutorial = useMemo(() => {
+    void tutorialSeenVersion;
+    if (sandboxMode || !isHydrated || typeof window === "undefined") {
+      return true;
+    }
+    const key = `cl_tutorial_seen:${userId || "local"}`;
+    try {
+      return window.localStorage.getItem(key) === "1";
+    } catch {
+      return true;
+    }
+  }, [sandboxMode, isHydrated, userId, tutorialSeenVersion]);
+
+  const markTutorialSeen = useCallback(() => {
+    if (sandboxMode || typeof window === "undefined") return;
+    const key = `cl_tutorial_seen:${userId || "local"}`;
+    try {
+      window.localStorage.setItem(key, "1");
+    } catch {
+      // Ignore storage restrictions
+    }
+    setTutorialSeenVersion((v) => v + 1);
+  }, [sandboxMode, userId]);
 
   const userMutationSeqRef = useRef(0);
   const lastPersistedSeqRef = useRef(0);
@@ -501,6 +533,7 @@ export function CreativeLifeProvider({
         setIsAccountModalOpen(false);
         setIsNotificationsModalOpen(false);
         setIsNotificationsAutoPrompt(false);
+        setIsTutorialOpen(false);
         setPushActiveOnDevice(false);
         setGoogleCalendarSyncEnabled(false);
         setHydratedKey(targetHydrationKey);
@@ -2105,23 +2138,63 @@ export function CreativeLifeProvider({
     setIsAccountModalOpen(false);
     setIsNotificationsModalOpen(false);
     setIsNotificationsAutoPrompt(false);
+    setIsTutorialOpen(false);
   }, [sandboxMode]);
 
-  const loadDemoData = useCallback(async () => {
-    if (sandboxMode) {
-      resetSandbox();
-      return;
-    }
-    const now = new Date();
-    setCurrentDate(now);
-    setTodayKey(toDateKey(now));
-    const demo = createDemoState(now);
-    syncRequestIdRef.current += 1;
-    userMutationSeqRef.current += 1;
-    markPendingCloudStatus();
-    setState(demo);
-    setActiveModuleState("overview");
-  }, [sandboxMode, resetSandbox, markPendingCloudStatus]);
+  const importBackupState = useCallback(
+    async (
+      imported: AppState
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (sandboxMode) {
+        return {
+          ok: false,
+          error: "Importação de backup indisponível no modo demonstração.",
+        };
+      }
+
+      const nextState: AppState = {
+        ...imported,
+        profile: {
+          ...imported.profile,
+          onboardingCompleted: true,
+        },
+      };
+
+      const storageKey = userId
+        ? getUserStorageKey(userId)
+        : DEFAULT_STORAGE_KEY;
+
+      syncRequestIdRef.current += 1;
+      userMutationSeqRef.current += 1;
+      lastPersistedSeqRef.current = userMutationSeqRef.current;
+      latestStateRef.current = nextState;
+
+      saveStateForKey(nextState, storageKey);
+      setState(nextState);
+      setActiveModuleState("overview");
+
+      if (isSupabaseEnabled && userId) {
+        cancelPendingCloudSync();
+        const synced = await flushCloudSync(userId, nextState);
+        if (!synced) {
+          return {
+            ok: false,
+            error:
+              "Backup restaurado localmente, mas não foi possível sincronizar com a nuvem agora. Verifique sua conexão.",
+          };
+        }
+      }
+
+      return { ok: true };
+    },
+    [
+      sandboxMode,
+      userId,
+      isSupabaseEnabled,
+      cancelPendingCloudSync,
+      flushCloudSync,
+    ]
+  );
 
   const resetAccount = useCallback(async () => {
     if (sandboxMode) {
@@ -2137,6 +2210,16 @@ export function CreativeLifeProvider({
       ? getUserStorageKey(userId)
       : DEFAULT_STORAGE_KEY;
     clearStateForKey(storageKey);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(
+          `cl_tutorial_seen:${userId || "local"}`
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setTutorialSeenVersion((v) => v + 1);
     syncRequestIdRef.current += 1;
     if (isSupabaseEnabled && userId) {
       userMutationSeqRef.current += 1;
@@ -2174,6 +2257,7 @@ export function CreativeLifeProvider({
     setIsAccountModalOpen(false);
     setIsNotificationsModalOpen(false);
     setIsNotificationsAutoPrompt(false);
+    setIsTutorialOpen(false);
   }, [
     sandboxMode,
     resetSandbox,
@@ -2218,6 +2302,10 @@ export function CreativeLifeProvider({
       isNotificationsAutoPrompt,
       openNotificationsModal,
       closeNotificationsModal,
+      isTutorialOpen,
+      setIsTutorialOpen,
+      hasSeenTutorial,
+      markTutorialSeen,
       pushActiveOnDevice,
       setPushActiveOnDevice,
       pushPromptResetSeq,
@@ -2273,7 +2361,7 @@ export function CreativeLifeProvider({
       moveContentStage,
       reorderContentItem,
       deleteContentItem,
-      loadDemoData,
+      importBackupState,
       resetAccount,
     }),
     [
@@ -2295,6 +2383,9 @@ export function CreativeLifeProvider({
       isNotificationsAutoPrompt,
       openNotificationsModal,
       closeNotificationsModal,
+      isTutorialOpen,
+      hasSeenTutorial,
+      markTutorialSeen,
       pushActiveOnDevice,
       pushPromptResetSeq,
       googleCalendarSyncEnabled,
@@ -2348,7 +2439,7 @@ export function CreativeLifeProvider({
       moveContentStage,
       reorderContentItem,
       deleteContentItem,
-      loadDemoData,
+      importBackupState,
       resetAccount,
     ]
   );

@@ -10,7 +10,6 @@ import {
   Clapperboard,
   Cloud,
   CloudOff,
-  Database,
   Download,
   FileText,
   Flame,
@@ -79,8 +78,8 @@ export function TopNav() {
     isAccountModalOpen,
     setIsAccountModalOpen,
     isNotificationsModalOpen,
+    isTutorialOpen,
     streakStats,
-    loadDemoData,
     resetAccount,
   } = useCreativeLife();
   const { user, authDisplayName, authEmail, authAvatarUrl, signOut } =
@@ -104,7 +103,8 @@ export function TopNav() {
       !isSettingsOpen &&
       !isAccountModalOpen &&
       !iosInstallOpen &&
-      !isNotificationsModalOpen;
+      !isNotificationsModalOpen &&
+      !isTutorialOpen;
 
   useEffect(() => {
     if (isSandbox) return;
@@ -484,19 +484,6 @@ export function TopNav() {
                       >
                         <Settings2 className="h-4 w-4 text-[var(--accent-lime-text)]" />
                         <span>Configurações e módulos</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={async () => {
-                          closeMenu();
-                          await loadDemoData();
-                        }}
-                        className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer"
-                      >
-                        <Database className="h-4 w-4 text-[var(--accent-purple-text)]" />
-                        <span>Carregar demonstração</span>
                       </button>
 
                       {!confirmReset ? (

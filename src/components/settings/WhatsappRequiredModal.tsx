@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertCircle, Loader2, MessageCircle } from "lucide-react";
+import { AlertCircle, Loader2, LogOut, MessageCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   formatBrazilWhatsappMask,
@@ -11,22 +11,23 @@ import {
 } from "@/lib/whatsapp";
 import { GlassModal } from "@/components/ui/GlassModal";
 
-interface WhatsAppOnboardingModalProps {
+interface WhatsappRequiredModalProps {
   open: boolean;
-  onClose: () => void;
 }
 
-function WhatsAppOnboardingContent({ onClose }: { onClose: () => void }) {
-  const { saveUserWhatsapp } = useAuth();
+function WhatsappRequiredContent() {
+  const { saveUserWhatsapp, signOut } = useAuth();
   const [whatsapp, setWhatsapp] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const isValid = isValidBrazilWhatsapp(whatsapp);
+  const isBusy = isSaving || isSigningOut;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSaving) return;
+    if (isBusy) return;
 
     if (!isValid) {
       setErrorMessage(WHATSAPP_INVALID_ERROR);
@@ -43,10 +44,17 @@ function WhatsAppOnboardingContent({ onClose }: { onClose: () => void }) {
       setErrorMessage(
         result.error ?? "Não foi possível salvar seu WhatsApp agora."
       );
-      return;
     }
+  };
 
-    onClose();
+  const handleSignOut = async () => {
+    if (isBusy) return;
+    setIsSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   return (
@@ -56,26 +64,27 @@ function WhatsAppOnboardingContent({ onClose }: { onClose: () => void }) {
           <MessageCircle className="h-4 w-4" />
         </span>
         <p className="text-xs leading-relaxed text-[var(--text-primary)]">
-          Informe seu WhatsApp para suporte rápido e novidades do Creative Life.
+          Falta só um passo: informe seu WhatsApp para liberar seu painel,
+          receber suporte rápido e avisos do Creative Life.
         </p>
       </div>
 
       <div className="space-y-1.5">
         <label
-          htmlFor="onboarding-whatsapp"
+          htmlFor="required-whatsapp"
           className="block text-xs font-medium text-[var(--text-secondary)]"
         >
           WhatsApp (com DDD)
         </label>
         <input
-          id="onboarding-whatsapp"
+          id="required-whatsapp"
           name="whatsapp"
           type="tel"
           inputMode="tel"
           autoComplete="tel"
           autoFocus
           required
-          disabled={isSaving}
+          disabled={isBusy}
           value={whatsapp}
           onChange={(e) => {
             setWhatsapp(formatBrazilWhatsappMask(e.target.value));
@@ -102,16 +111,17 @@ function WhatsAppOnboardingContent({ onClose }: { onClose: () => void }) {
       <div className="pt-2 border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
         <button
           type="button"
-          disabled={isSaving}
-          onClick={onClose}
-          className="rounded-full px-3.5 py-2 font-display text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+          disabled={isBusy}
+          onClick={() => void handleSignOut()}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-display text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
         >
-          Agora não
+          <LogOut className="h-3.5 w-3.5" />
+          <span>{isSigningOut ? "Saindo..." : "Sair da conta"}</span>
         </button>
 
         <button
           type="submit"
-          disabled={isSaving || !isValid}
+          disabled={isBusy || !isValid}
           className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isSaving ? (
@@ -120,7 +130,7 @@ function WhatsAppOnboardingContent({ onClose }: { onClose: () => void }) {
               <span>Salvando...</span>
             </>
           ) : (
-            <span>Salvar WhatsApp</span>
+            <span>Salvar e continuar</span>
           )}
         </button>
       </div>
@@ -128,19 +138,17 @@ function WhatsAppOnboardingContent({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function WhatsAppOnboardingModal({
-  open,
-  onClose,
-}: WhatsAppOnboardingModalProps) {
+export function WhatsappRequiredModal({ open }: WhatsappRequiredModalProps) {
   return (
     <GlassModal
       open={open}
-      onClose={onClose}
-      title="Complete seu cadastro"
-      description="Etapa rápida para manter seu contato atualizado no Creative Life."
+      onClose={() => {}}
+      dismissible={false}
+      title="Falta só um passo"
+      description="Confirme seu WhatsApp para liberar o acesso completo ao Creative Life."
       maxWidthClass="max-w-md"
     >
-      {open && <WhatsAppOnboardingContent onClose={onClose} />}
+      {open && <WhatsappRequiredContent />}
     </GlassModal>
   );
 }

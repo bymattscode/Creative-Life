@@ -25,7 +25,9 @@ import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { AccountSecurityModal } from "@/components/settings/AccountSecurityModal";
 import { NotificationsModal } from "@/components/settings/NotificationsModal";
-import { WhatsAppOnboardingModal } from "@/components/settings/WhatsAppOnboardingModal";
+import { WhatsappRequiredModal } from "@/components/settings/WhatsappRequiredModal";
+import { QuickTutorialModal } from "@/components/settings/QuickTutorialModal";
+import { isValidBrazilWhatsapp } from "@/lib/whatsapp";
 import { trackEvent } from "@/lib/analytics/events";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { WeekModule } from "@/components/modules/WeekModule";
@@ -154,6 +156,63 @@ function HydrationSkeleton({
   );
 }
 
+function QuickTutorialAutoOpenController({
+  isBlockedByWhatsApp,
+}: {
+  isBlockedByWhatsApp: boolean;
+}) {
+  const { hasMadeChoice, isPreferencesOpen } = useCookieConsent();
+  const {
+    isSandbox,
+    isHydrated,
+    isSettingsOpen,
+    isAccountModalOpen,
+    isNotificationsModalOpen,
+    isTutorialOpen,
+    setIsTutorialOpen,
+    hasSeenTutorial,
+  } = useCreativeLife();
+
+  const autoOpenedRef = useRef(false);
+
+  useEffect(() => {
+    if (isSandbox || !isHydrated) return;
+    if (isBlockedByWhatsApp || hasSeenTutorial || autoOpenedRef.current) return;
+    if (!hasMadeChoice || isPreferencesOpen) return;
+    if (
+      isSettingsOpen ||
+      isAccountModalOpen ||
+      isNotificationsModalOpen ||
+      isTutorialOpen
+    ) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      autoOpenedRef.current = true;
+      setIsTutorialOpen(true);
+    }, 600);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    isSandbox,
+    isHydrated,
+    isBlockedByWhatsApp,
+    hasSeenTutorial,
+    hasMadeChoice,
+    isPreferencesOpen,
+    isSettingsOpen,
+    isAccountModalOpen,
+    isNotificationsModalOpen,
+    isTutorialOpen,
+    setIsTutorialOpen,
+  ]);
+
+  return null;
+}
+
 function NotificationsAutoPromptController({
   isBlockedByWhatsApp,
 }: {
@@ -167,6 +226,8 @@ function NotificationsAutoPromptController({
     isSettingsOpen,
     isAccountModalOpen,
     isNotificationsModalOpen,
+    isTutorialOpen,
+    hasSeenTutorial,
     openNotificationsModal,
     setPushActiveOnDevice,
     pushPromptResetSeq,
@@ -194,11 +255,13 @@ function NotificationsAutoPromptController({
     };
   }, [isSandbox, isSupabaseEnabled, userId, pushPromptResetSeq, setPushActiveOnDevice]);
 
-  // Smoothly auto-open NotificationsModal (~1000ms) on first visit or after account reset
+  // Smoothly auto-open NotificationsModal (~1000ms) only after WhatsApp AND Quick Tutorial are resolved
   useEffect(() => {
     if (isSandbox || !isSupabaseEnabled || !userId) return;
     // Always wait until WhatsApp first-access check/modal is resolved
     if (isBlockedByWhatsApp) return;
+    // Always wait until Quick Tutorial has been seen/skipped
+    if (!hasSeenTutorial || isTutorialOpen) return;
     // Wait until cookie banner and preferences modal are closed
     if (!hasMadeChoice || isPreferencesOpen) return;
     // Do not overlap with any open modal
@@ -243,6 +306,8 @@ function NotificationsAutoPromptController({
     isSupabaseEnabled,
     userId,
     isBlockedByWhatsApp,
+    hasSeenTutorial,
+    isTutorialOpen,
     hasMadeChoice,
     isPreferencesOpen,
     isIosSafari,
@@ -264,28 +329,6 @@ interface GoogleCalendarToast {
   message: string;
 }
 
-function getWhatsAppDismissKey(userId: string): string {
-  return `cl_whatsapp_dismissed:${userId}`;
-}
-
-function isWhatsAppDismissedInSession(userId: string): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.sessionStorage.getItem(getWhatsAppDismissKey(userId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markWhatsAppDismissedInSession(userId: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(getWhatsAppDismissKey(userId), "1");
-  } catch {
-    // Ignore sessionStorage restrictions
-  }
-}
-
 function CreativeLifeShell() {
   const {
     user,
@@ -295,7 +338,6 @@ function CreativeLifeShell() {
     isUserProfileLoaded,
     isUserProfileUnavailable,
   } = useAuth();
-  const { hasMadeChoice, isPreferencesOpen } = useCookieConsent();
   const {
     state,
     isHydrated,
@@ -304,34 +346,24 @@ function CreativeLifeShell() {
   } = useCreativeLife();
   const [publicView, setPublicView] = useState<PublicView>("landing");
   const [gcalToast, setGcalToast] = useState<GoogleCalendarToast | null>(null);
-  const [whatsappDismissedUserId, setWhatsappDismissedUserId] = useState<
-    string | null
-  >(null);
 
-  const isWhatsAppDismissedForCurrentUser = Boolean(
-    user &&
-      (whatsappDismissedUserId === user.id ||
-        isWhatsAppDismissedInSession(user.id))
-  );
+  const hasValidWhatsapp = isValidBrazilWhatsapp(userWhatsapp ?? "", {
+    stripCountryCode: true,
+  });
 
-  const shouldShowWhatsAppModal = Boolean(
+  const isWhatsappRequiredBlocked = Boolean(
     isSupabaseEnabled &&
       !isAuthLoading &&
       user &&
-      isHydrated &&
-      state.profile.onboardingCompleted &&
-      hasMadeChoice &&
-      !isPreferencesOpen &&
       isUserProfileLoaded &&
       !isUserProfileUnavailable &&
-      !userWhatsapp &&
-      !isWhatsAppDismissedForCurrentUser
+      !hasValidWhatsapp
   );
 
-  const isNotificationsBlockedByWhatsApp = Boolean(
+  const isFlowBlockedByWhatsApp = Boolean(
     isSupabaseEnabled &&
       user &&
-      (!isUserProfileLoaded || shouldShowWhatsAppModal)
+      (!isUserProfileLoaded || isWhatsappRequiredBlocked)
   );
 
   useEffect(() => {
@@ -378,8 +410,13 @@ function CreativeLifeShell() {
   const isCheckingSession = isSupabaseEnabled && isAuthLoading;
   const isPublicUnauthenticated =
     isSupabaseEnabled && !isAuthLoading && !user;
+  const isCheckingUserProfile = Boolean(
+    isSupabaseEnabled && !isAuthLoading && user && !isUserProfileLoaded
+  );
   const isHydratingWorkspace =
-    !isCheckingSession && !isPublicUnauthenticated && !isHydrated;
+    !isCheckingSession &&
+    !isPublicUnauthenticated &&
+    (!isHydrated || isCheckingUserProfile);
   const isLoading = isCheckingSession || isHydratingWorkspace;
 
   const loadingLabel = isCheckingSession
@@ -421,6 +458,14 @@ function CreativeLifeShell() {
       );
     }
 
+    if (isWhatsappRequiredBlocked) {
+      return (
+        <main className="relative z-10 min-h-dvh">
+          <WhatsappRequiredModal open />
+        </main>
+      );
+    }
+
     if (!state.profile.onboardingCompleted) {
       return (
         <main className="relative z-10">
@@ -450,18 +495,13 @@ function CreativeLifeShell() {
         <MobileDock />
         <SettingsModal />
         <AccountSecurityModal />
-        <WhatsAppOnboardingModal
-          open={shouldShowWhatsAppModal}
-          onClose={() => {
-            if (user?.id) {
-              markWhatsAppDismissedInSession(user.id);
-              setWhatsappDismissedUserId(user.id);
-            }
-          }}
+        <QuickTutorialModal />
+        <QuickTutorialAutoOpenController
+          isBlockedByWhatsApp={isFlowBlockedByWhatsApp}
         />
         <NotificationsModal />
         <NotificationsAutoPromptController
-          isBlockedByWhatsApp={isNotificationsBlockedByWhatsApp}
+          isBlockedByWhatsApp={isFlowBlockedByWhatsApp}
         />
       </div>
     );

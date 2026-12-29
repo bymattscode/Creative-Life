@@ -10,24 +10,35 @@ import {
   DEFAULT_GOAL_CATEGORIES,
   GOAL_CATEGORY_COLOR_CLASSES,
   MODULE_METADATA,
+  TASK_TAG_COLOR_CLASSES,
   type AppState,
   type BookItem,
   type BookQuote,
+  type BookStatus,
+  type ContentChecklistItem,
   type ContentFormat,
   type ContentItem,
+  type ContentStage,
   type Goal2027,
   type GoalCategoryColor,
   type GoalCategoryItem,
   type GoalHorizon,
   type GoalMilestone,
   type HabitDefinition,
+  type HabitIcon,
+  type HabitKind,
   type HabitLogMap,
   type ModuleId,
+  type NoteChecklistItem,
   type NoteItem,
   type RoutineBlock,
   type SocialPlatform,
   type TaskCategoryItem,
+  type TaskChecklistItem,
   type TaskItem,
+  type TaskRecurrence,
+  type TaskRecurrenceType,
+  type TaskTagColor,
   type UserProfile,
 } from "./types";
 
@@ -50,6 +61,14 @@ const VALID_PLATFORMS = new Set<SocialPlatform>([
   "threads",
 ]);
 
+const VALID_CONTENT_STAGES = new Set<ContentStage>([
+  "idea",
+  "script",
+  "production",
+  "scheduled",
+  "posted",
+]);
+
 const VALID_FORMATS = new Set<ContentFormat>([
   "reels",
   "shorts",
@@ -63,6 +82,33 @@ const VALID_FORMATS = new Set<ContentFormat>([
   "live",
 ]);
 
+const VALID_TASK_TAG_COLORS = new Set<TaskTagColor>(
+  Object.keys(TASK_TAG_COLOR_CLASSES) as TaskTagColor[]
+);
+
+const VALID_RECURRENCE_TYPES = new Set<TaskRecurrenceType>([
+  "none",
+  "daily",
+  "weekdays",
+  "weekly",
+  "monthly",
+]);
+
+const VALID_HABIT_KINDS = new Set<HabitKind>(["boolean", "quantitative"]);
+
+const VALID_HABIT_ICONS = new Set<HabitIcon>([
+  "pill",
+  "droplets",
+  "dumbbell",
+  "book",
+  "brain",
+  "sparkles",
+  "flame",
+  "moon",
+]);
+
+const VALID_BOOK_STATUSES = new Set<BookStatus>(["reading", "finished"]);
+
 const VALID_GOAL_CATEGORY_COLORS = new Set<GoalCategoryColor>(
   Object.keys(GOAL_CATEGORY_COLOR_CLASSES) as GoalCategoryColor[]
 );
@@ -74,7 +120,11 @@ const VALID_GOAL_HORIZONS = new Set<GoalHorizon>([
   "custom",
 ]);
 
+const GOOGLE_EVENT_ID_RE = /^[A-Za-z0-9_-]{5,1024}$/;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_TASKS = 5000;
+const MAX_IMPORT_COLLECTION_ITEMS = 1000;
 
 function isBrowser(): boolean {
   return (
@@ -84,6 +134,27 @@ function isBrowser(): boolean {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function safeId(raw: unknown, prefix: string, idx: number): string {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.length > 0 && !FORBIDDEN_KEYS.has(trimmed)) {
+      return trimmed.slice(0, 128);
+    }
+  }
+  return `${prefix}-${idx}`;
+}
+
+function safeString(raw: unknown, fallback = "", maxLen = 10000): string {
+  if (typeof raw !== "string") return fallback;
+  return raw.slice(0, maxLen);
+}
+
+function safeOptionalString(raw: unknown, maxLen = 10000): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, maxLen) : undefined;
 }
 
 export function isValidAppState(candidate: unknown): candidate is Partial<AppState> {
@@ -128,6 +199,40 @@ function migrateContentPlatform(rawPlatform: unknown): SocialPlatform {
   return "instagram";
 }
 
+function migrateContentStage(rawStage: unknown): ContentStage {
+  if (
+    typeof rawStage === "string" &&
+    VALID_CONTENT_STAGES.has(rawStage as ContentStage)
+  ) {
+    return rawStage as ContentStage;
+  }
+  return "idea";
+}
+
+function migrateTaskRecurrence(raw: unknown): TaskRecurrence {
+  if (!isPlainRecord(raw)) {
+    return { type: "none" };
+  }
+  const type: TaskRecurrenceType =
+    typeof raw.type === "string" &&
+    VALID_RECURRENCE_TYPES.has(raw.type as TaskRecurrenceType)
+      ? (raw.type as TaskRecurrenceType)
+      : "none";
+
+  const daysOfWeek = Array.isArray(raw.daysOfWeek)
+    ? Array.from(
+        new Set(
+          raw.daysOfWeek.filter(
+            (d): d is number =>
+              typeof d === "number" && Number.isInteger(d) && d >= 0 && d <= 6
+          )
+        )
+      )
+    : undefined;
+
+  return daysOfWeek && daysOfWeek.length > 0 ? { type, daysOfWeek } : { type };
+}
+
 function sanitizeHabitLogs(raw: unknown): HabitLogMap {
   if (!isPlainRecord(raw)) return {};
   const safeLogs: HabitLogMap = {};
@@ -155,51 +260,99 @@ export function migrateState(raw: Partial<AppState>): AppState {
     ? raw.contentItems.filter(isPlainRecord)
     : [];
 
-  const migratedContent: ContentItem[] = rawContent.map((entry) => {
-    const item = entry as unknown as ContentItem;
+  const migratedContent: ContentItem[] = rawContent.map((entry, idx) => {
+    const checklist: ContentChecklistItem[] = Array.isArray(entry.checklist)
+      ? entry.checklist.filter(isPlainRecord).map((c, cIdx) => ({
+          id: safeId(c.id, `cc-${idx}`, cIdx),
+          label: safeString(c.label, "", 500),
+          done: Boolean(c.done),
+        }))
+      : [];
+
     return {
-      ...item,
+      id: safeId(entry.id, "content", idx),
+      title: safeString(entry.title, "", 500),
       platform: migrateContentPlatform(entry.platform),
       format: migrateContentFormat(entry.format),
-      checklist: Array.isArray(entry.checklist)
-        ? entry.checklist.filter(isPlainRecord) as unknown as ContentItem["checklist"]
-        : [],
+      pillar: safeString(entry.pillar, "", 200),
+      stage: migrateContentStage(entry.stage),
+      scheduledDate: safeOptionalString(entry.scheduledDate, 32),
+      hook: safeString(entry.hook, "", 4000),
+      script: safeString(entry.script, "", 50000),
+      checklist,
+      createdAt:
+        safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
     };
   });
+
+  const migratedTaskCategories: TaskCategoryItem[] = (() => {
+    const rawCats = Array.isArray(raw.taskCategories)
+      ? raw.taskCategories.filter(isPlainRecord)
+      : [];
+    const seen = new Set<string>();
+    const parsed: TaskCategoryItem[] = [];
+
+    for (let idx = 0; idx < rawCats.length; idx += 1) {
+      const entry = rawCats[idx];
+      const id = safeId(entry.id, "tcat", idx);
+      const name = safeString(entry.name, "", 60).trim();
+      if (!name || seen.has(id)) continue;
+      seen.add(id);
+      const color: TaskTagColor =
+        typeof entry.color === "string" &&
+        VALID_TASK_TAG_COLORS.has(entry.color as TaskTagColor)
+          ? (entry.color as TaskTagColor)
+          : "slate";
+      parsed.push({ id, name, color });
+    }
+
+    return parsed.length > 0
+      ? parsed
+      : DEFAULT_TASK_CATEGORIES.map((c) => ({ ...c }));
+  })();
 
   const migratedTasks: TaskItem[] = (
     Array.isArray(raw.tasks) ? raw.tasks.filter(isPlainRecord) : []
-  ).map((entry) => {
-    const task = entry as unknown as TaskItem;
+  ).map((entry, idx) => {
+    const checklist: TaskChecklistItem[] = Array.isArray(entry.checklist)
+      ? entry.checklist.filter(isPlainRecord).map((c, cIdx) => ({
+          id: safeId(c.id, `tc-${idx}`, cIdx),
+          text: safeString(c.text, "", 500),
+          done: Boolean(c.done),
+        }))
+      : [];
+
+    const rawGoogleEventId =
+      typeof entry.googleEventId === "string" ? entry.googleEventId.trim() : "";
+    const googleEventId = GOOGLE_EVENT_ID_RE.test(rawGoogleEventId)
+      ? rawGoogleEventId
+      : undefined;
+
     return {
-      ...task,
-      checklist: Array.isArray(entry.checklist)
-        ? (entry.checklist.filter(isPlainRecord) as unknown as NonNullable<
-            TaskItem["checklist"]
-          >)
-        : [],
-      recurrence: isPlainRecord(entry.recurrence)
-        ? (entry.recurrence as unknown as NonNullable<TaskItem["recurrence"]>)
-        : { type: "none" as const },
+      id: safeId(entry.id, "task", idx),
+      title: safeString(entry.title, "", 500),
+      dateKey: safeString(entry.dateKey, "", 32).trim(),
+      time: safeOptionalString(entry.time, 16),
+      category:
+        safeOptionalString(entry.category, 64) ??
+        migratedTaskCategories[0]?.id ??
+        "foco",
+      completed: Boolean(entry.completed),
+      createdAt:
+        safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
+      description: safeOptionalString(entry.description, 4000),
+      startDate: safeOptionalString(entry.startDate, 32),
+      checklist,
+      recurrence: migrateTaskRecurrence(entry.recurrence),
       completedDates: Array.isArray(entry.completedDates)
-        ? entry.completedDates.filter(
-            (d): d is string => typeof d === "string"
-          )
+        ? entry.completedDates
+            .filter((d): d is string => typeof d === "string")
+            .map((d) => d.trim())
+            .filter((d) => d.length > 0 && d.length <= 32)
         : [],
-      googleEventId:
-        typeof entry.googleEventId === "string" && entry.googleEventId.trim()
-          ? entry.googleEventId.trim()
-          : undefined,
+      googleEventId,
     };
   });
-
-  const rawCategories = Array.isArray(raw.taskCategories)
-    ? (raw.taskCategories.filter(isPlainRecord) as unknown as TaskCategoryItem[])
-    : [];
-  const migratedCategories: TaskCategoryItem[] =
-    rawCategories.length > 0
-      ? rawCategories
-      : DEFAULT_TASK_CATEGORIES.map((c) => ({ ...c }));
 
   const baseEnabledModules: ModuleId[] = Array.isArray(
     rawProfile?.enabledModules
@@ -232,23 +385,37 @@ export function migrateState(raw: Partial<AppState>): AppState {
 
   const migratedNotes: NoteItem[] = (
     Array.isArray(raw.notes) ? raw.notes.filter(isPlainRecord) : []
-  ).map((entry) => {
-    const note = entry as unknown as NoteItem;
+  ).map((entry, idx) => {
+    const checklist: NoteChecklistItem[] = Array.isArray(entry.checklist)
+      ? entry.checklist.filter(isPlainRecord).map((c, cIdx) => ({
+          id: safeId(c.id, `nc-${idx}`, cIdx),
+          text: safeString(c.text, "", 500),
+          checked: Boolean(c.checked),
+        }))
+      : [];
+
+    const createdAt =
+      safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt;
+    const updatedAt = safeOptionalString(entry.updatedAt, 64) ?? createdAt;
+
     return {
-      ...note,
-      tags: Array.isArray(entry.tags)
-        ? entry.tags.filter((tag): tag is string => typeof tag === "string")
-        : [],
-      checklist: Array.isArray(entry.checklist)
-        ? (entry.checklist.filter(
-            isPlainRecord
-          ) as unknown as NoteItem["checklist"])
-        : [],
-      pinned: Boolean(entry.pinned),
+      id: safeId(entry.id, "note", idx),
+      title: safeString(entry.title, "", 500),
+      content: safeString(entry.content, "", 200000),
       contentHtml:
         typeof entry.contentHtml === "string"
           ? sanitizeNoteHtml(entry.contentHtml)
           : undefined,
+      pinned: Boolean(entry.pinned),
+      tags: Array.isArray(entry.tags)
+        ? entry.tags
+            .filter((tag): tag is string => typeof tag === "string")
+            .map((t) => t.trim().slice(0, 64))
+            .filter((t) => t.length > 0)
+        : [],
+      checklist,
+      createdAt,
+      updatedAt,
     };
   });
 
@@ -256,33 +423,60 @@ export function migrateState(raw: Partial<AppState>): AppState {
     typeof rawProfile?.waterGoalMl === "number" &&
     Number.isFinite(rawProfile.waterGoalMl) &&
     rawProfile.waterGoalMl > 0
-      ? rawProfile.waterGoalMl
+      ? Math.max(500, Math.min(8000, Math.round(rawProfile.waterGoalMl)))
       : fallback.profile.waterGoalMl;
 
   const safeBooksGoal =
     typeof rawProfile?.yearlyBooksGoal === "number" &&
     Number.isFinite(rawProfile.yearlyBooksGoal) &&
     rawProfile.yearlyBooksGoal > 0
-      ? rawProfile.yearlyBooksGoal
+      ? Math.max(1, Math.min(500, Math.round(rawProfile.yearlyBooksGoal)))
       : fallback.profile.yearlyBooksGoal;
 
   const profile: UserProfile = {
     name:
       typeof rawProfile?.name === "string"
-        ? rawProfile.name
+        ? rawProfile.name.slice(0, 80)
         : fallback.profile.name,
     waterGoalMl: safeWaterGoal,
     onboardingCompleted: Boolean(rawProfile?.onboardingCompleted),
     enabledModules: migratedModules,
     yearlyBooksGoal: safeBooksGoal,
     createdAt:
-      typeof rawProfile?.createdAt === "string"
-        ? rawProfile.createdAt
-        : fallback.profile.createdAt,
+      safeOptionalString(rawProfile?.createdAt, 64) ??
+      fallback.profile.createdAt,
   };
 
   const migratedHabits: HabitDefinition[] = Array.isArray(raw.habits)
-    ? (raw.habits.filter(isPlainRecord) as unknown as HabitDefinition[])
+    ? raw.habits.filter(isPlainRecord).map((entry, idx) => {
+        const kind: HabitKind =
+          typeof entry.kind === "string" &&
+          VALID_HABIT_KINDS.has(entry.kind as HabitKind)
+            ? (entry.kind as HabitKind)
+            : "boolean";
+        const icon: HabitIcon =
+          typeof entry.icon === "string" &&
+          VALID_HABIT_ICONS.has(entry.icon as HabitIcon)
+            ? (entry.icon as HabitIcon)
+            : "sparkles";
+        const rawTarget =
+          typeof entry.dailyTarget === "number" &&
+          Number.isFinite(entry.dailyTarget) &&
+          entry.dailyTarget > 0
+            ? Math.round(entry.dailyTarget)
+            : 1;
+
+        return {
+          id: safeId(entry.id, "habit", idx),
+          name: safeString(entry.name, "Hábito", 120),
+          kind,
+          unit: safeOptionalString(entry.unit, 32),
+          dailyTarget: rawTarget,
+          icon,
+          isWater: Boolean(entry.isWater),
+          hidden: Boolean(entry.hidden),
+        };
+      })
     : fallback.habits;
 
   // Preserve user-edited/deleted goalCategories; only seed defaults for legacy/empty states
@@ -304,7 +498,7 @@ export function migrateState(raw: Partial<AppState>): AppState {
         : "purple";
     seenGoalCategoryIds.add(rawId);
     parsedGoalCategories.push({
-      id: rawId,
+      id: rawId.slice(0, 64),
       name: rawName.slice(0, 40),
       color: rawColor,
       isDefault: Boolean(entry.isDefault),
@@ -323,7 +517,7 @@ export function migrateState(raw: Partial<AppState>): AppState {
 
   const migratedGoals: Goal2027[] = (
     Array.isArray(raw.goals) ? raw.goals.filter(isPlainRecord) : []
-  ).map((entry) => {
+  ).map((entry, idx) => {
     const rawArea = typeof entry.area === "string" ? entry.area.trim() : "";
     const safeArea = validGoalCategoryIdSet.has(rawArea)
       ? rawArea
@@ -332,10 +526,7 @@ export function migrateState(raw: Partial<AppState>): AppState {
       typeof entry.progress === "number" && Number.isFinite(entry.progress)
         ? Math.max(0, Math.min(100, Math.round(entry.progress)))
         : 0;
-    const rawTargetDate =
-      typeof entry.targetDate === "string" && entry.targetDate.trim()
-        ? entry.targetDate.trim()
-        : undefined;
+    const rawTargetDate = safeOptionalString(entry.targetDate, 32);
     const rawHorizon =
       typeof entry.horizon === "string" &&
       VALID_GOAL_HORIZONS.has(entry.horizon as GoalHorizon)
@@ -344,55 +535,111 @@ export function migrateState(raw: Partial<AppState>): AppState {
     const rawMilestones: GoalMilestone[] = Array.isArray(entry.milestones)
       ? entry.milestones
           .filter(isPlainRecord)
-          .map((m, idx) => ({
-            id:
-              typeof m.id === "string" && m.id.trim()
-                ? m.id.trim()
-                : `ms-${idx}`,
-            title: typeof m.title === "string" ? m.title : "",
+          .map((m, mIdx) => ({
+            id: safeId(m.id, `ms-${idx}`, mIdx),
+            title: safeString(m.title, "", 500),
             completed: Boolean(m.completed),
           }))
           .filter((m) => m.title.trim().length > 0)
       : [];
 
     return {
-      id:
-        typeof entry.id === "string" && entry.id.trim()
-          ? entry.id.trim()
-          : `goal-${Math.random().toString(36).slice(2, 9)}`,
-      title: typeof entry.title === "string" ? entry.title : "",
-      description:
-        typeof entry.description === "string" && entry.description.trim()
-          ? entry.description
-          : undefined,
+      id: safeId(entry.id, "goal", idx),
+      title: safeString(entry.title, "", 500),
+      description: safeOptionalString(entry.description, 4000),
       area: safeArea,
       progress: rawProgress,
       targetDate: rawTargetDate,
       horizon: rawHorizon,
       milestones: rawMilestones,
       createdAt:
-        typeof entry.createdAt === "string" && entry.createdAt.trim()
-          ? entry.createdAt
-          : fallback.profile.createdAt,
+        safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
     };
   });
 
-  const migratedBooks: BookItem[] = Array.isArray(raw.books)
-    ? (raw.books.filter(isPlainRecord) as unknown as BookItem[])
-    : [];
+  const migratedBooks: BookItem[] = (
+    Array.isArray(raw.books) ? raw.books.filter(isPlainRecord) : []
+  ).map((entry, idx) => {
+    const totalPages =
+      typeof entry.totalPages === "number" &&
+      Number.isFinite(entry.totalPages) &&
+      entry.totalPages >= 1
+        ? Math.round(entry.totalPages)
+        : 100;
+    const currentPage =
+      typeof entry.currentPage === "number" &&
+      Number.isFinite(entry.currentPage)
+        ? Math.max(0, Math.min(totalPages, Math.round(entry.currentPage)))
+        : 0;
+    const status: BookStatus =
+      typeof entry.status === "string" &&
+      VALID_BOOK_STATUSES.has(entry.status as BookStatus)
+        ? (entry.status as BookStatus)
+        : currentPage >= totalPages
+          ? "finished"
+          : "reading";
+    const rating =
+      typeof entry.rating === "number" &&
+      Number.isFinite(entry.rating) &&
+      entry.rating >= 1 &&
+      entry.rating <= 5
+        ? Math.round(entry.rating)
+        : undefined;
+
+    return {
+      id: safeId(entry.id, "book", idx),
+      title: safeString(entry.title, "", 300),
+      author: safeString(entry.author, "", 200),
+      totalPages,
+      currentPage,
+      status,
+      rating,
+      startedAt: safeOptionalString(entry.startedAt, 32),
+      finishedAt: safeOptionalString(entry.finishedAt, 32),
+    };
+  });
 
   const migratedRoutineBlocks: RoutineBlock[] = Array.isArray(raw.routineBlocks)
-    ? (raw.routineBlocks.filter(isPlainRecord) as unknown as RoutineBlock[])
+    ? raw.routineBlocks.filter(isPlainRecord).map((entry, idx) => ({
+        id: safeId(entry.id, "routine", idx),
+        startTime: safeString(entry.startTime, "08:00", 16),
+        endTime: safeString(entry.endTime, "09:00", 16),
+        title: safeString(entry.title, "", 300),
+        category: safeString(entry.category, "foco", 64),
+        completedDates: Array.isArray(entry.completedDates)
+          ? entry.completedDates
+              .filter((d): d is string => typeof d === "string")
+              .map((d) => d.trim())
+              .filter((d) => d.length > 0 && d.length <= 32)
+          : [],
+      }))
     : fallback.routineBlocks;
 
-  const migratedQuotes: BookQuote[] = Array.isArray(raw.quotes)
-    ? (raw.quotes.filter(isPlainRecord) as unknown as BookQuote[])
-    : [];
+  const migratedQuotes: BookQuote[] = (
+    Array.isArray(raw.quotes) ? raw.quotes.filter(isPlainRecord) : []
+  ).map((entry, idx) => {
+    const page =
+      typeof entry.page === "number" &&
+      Number.isFinite(entry.page) &&
+      entry.page >= 0
+        ? Math.round(entry.page)
+        : undefined;
+
+    return {
+      id: safeId(entry.id, "quote", idx),
+      bookId: safeOptionalString(entry.bookId, 128),
+      bookTitle: safeString(entry.bookTitle, "", 300),
+      text: safeString(entry.text, "", 4000),
+      page,
+      createdAt:
+        safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
+    };
+  });
 
   return {
     schemaVersion: SCHEMA_VERSION,
     profile,
-    taskCategories: migratedCategories,
+    taskCategories: migratedTaskCategories,
     tasks: migratedTasks,
     routineBlocks: migratedRoutineBlocks,
     habits: migratedHabits,
@@ -406,6 +653,99 @@ export function migrateState(raw: Partial<AppState>): AppState {
   };
 }
 
+export function parseBackupJson(
+  rawText: string
+): { ok: true; state: AppState } | { ok: false; error: string } {
+  if (typeof rawText !== "string" || rawText.trim().length === 0) {
+    return {
+      ok: false,
+      error: "O arquivo selecionado está vazio.",
+    };
+  }
+
+  const byteSize = new TextEncoder().encode(rawText).length;
+  if (byteSize > MAX_BACKUP_BYTES) {
+    return {
+      ok: false,
+      error: "O arquivo é muito grande (máximo de 5 MB).",
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText, (key, value) =>
+      FORBIDDEN_KEYS.has(key) ? undefined : value
+    );
+  } catch {
+    return {
+      ok: false,
+      error: "O arquivo selecionado não é um JSON válido.",
+    };
+  }
+
+  if (!isValidAppState(parsed)) {
+    return {
+      ok: false,
+      error: "Este arquivo não é um backup válido do Creative Life.",
+    };
+  }
+
+  // Enforce safe collection size caps against DoS payloads
+  if (Array.isArray(parsed.tasks) && parsed.tasks.length > MAX_IMPORT_TASKS) {
+    return {
+      ok: false,
+      error: `O backup excede o limite de ${MAX_IMPORT_TASKS} tarefas.`,
+    };
+  }
+
+  const cappedCollections: Array<{
+    arr: unknown;
+    label: string;
+  }> = [
+    { arr: parsed.habits, label: "hábitos" },
+    { arr: parsed.goals, label: "metas" },
+    { arr: parsed.books, label: "livros" },
+    { arr: parsed.quotes, label: "citações" },
+    { arr: parsed.notes, label: "notas" },
+    { arr: parsed.contentItems, label: "itens de conteúdo" },
+    { arr: parsed.routineBlocks, label: "blocos de rotina" },
+    { arr: parsed.taskCategories, label: "etiquetas de tarefas" },
+    { arr: parsed.goalCategories, label: "categorias de metas" },
+  ];
+
+  for (const col of cappedCollections) {
+    if (
+      Array.isArray(col.arr) &&
+      col.arr.length > MAX_IMPORT_COLLECTION_ITEMS
+    ) {
+      return {
+        ok: false,
+        error: `O backup excede o limite de ${MAX_IMPORT_COLLECTION_ITEMS} ${col.label}.`,
+      };
+    }
+  }
+
+  const migrated = migrateState(parsed);
+
+  // Strip googleEventId from imported backup tasks so cross-account imports never trigger stale Google Calendar PATCH 404s
+  const sanitizedTasks: TaskItem[] = migrated.tasks.map((task) => ({
+    ...task,
+    googleEventId: undefined,
+  }));
+
+  return {
+    ok: true,
+    state: {
+      ...migrated,
+      tasks: sanitizedTasks,
+      profile: {
+        ...migrated.profile,
+        onboardingCompleted: true,
+      },
+    },
+  };
+}
+
 export function loadStateForKey(
   namespaceKey: string = DEFAULT_STORAGE_KEY
 ): AppState | null {
@@ -413,7 +753,9 @@ export function loadStateForKey(
   try {
     const raw = window.localStorage.getItem(namespaceKey);
     if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw, (key, value) =>
+      FORBIDDEN_KEYS.has(key) ? undefined : value
+    );
     if (!isValidAppState(parsed)) return null;
     return migrateState(parsed);
   } catch {
@@ -482,12 +824,11 @@ export class LocalStorageRepository implements CreativeLifeRepository {
   }
 
   async importJson(rawJson: string): Promise<AppState> {
-    const parsed: unknown = JSON.parse(rawJson);
-    if (!isValidAppState(parsed)) {
-      throw new Error("Arquivo JSON inválido para o Creative Life.");
+    const result = parseBackupJson(rawJson);
+    if (!result.ok) {
+      throw new Error(result.error);
     }
-    const normalized = migrateState(parsed);
-    saveStateForKey(normalized, this.key);
-    return normalized;
+    saveStateForKey(result.state, this.key);
+    return result.state;
   }
 }

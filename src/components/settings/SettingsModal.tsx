@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   AlertCircle,
   Bell,
   BellRing,
   Check,
+  CheckCircle2,
   ChevronRight,
-  Database,
+  Compass,
   Download,
   Droplets,
   Eye,
@@ -17,6 +18,7 @@ import {
   Plus,
   RotateCcw,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
@@ -30,7 +32,9 @@ import {
 } from "@/lib/whatsapp";
 import {
   MODULE_METADATA,
+  parseBackupJson,
   storageRepository,
+  type AppState,
   type HabitKind,
   type ModuleId,
 } from "@/lib/storage";
@@ -56,6 +60,7 @@ function SettingsModalContent() {
     isSandbox,
     setIsSettingsOpen,
     openNotificationsModal,
+    setIsTutorialOpen,
     pushActiveOnDevice,
     updateProfile,
     toggleModule,
@@ -63,11 +68,12 @@ function SettingsModalContent() {
     updateHabit,
     toggleHabitHidden,
     deleteHabit,
-    loadDemoData,
+    importBackupState,
     resetAccount,
   } = useCreativeLife();
 
   const isCloudSignedIn = Boolean(isSupabaseEnabled && user && !isSandbox);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(state.profile.name);
   const [waterGoalDraft, setWaterGoalDraft] = useState(
@@ -89,8 +95,18 @@ function SettingsModalContent() {
   const [habitTarget, setHabitTarget] = useState("30");
   const [habitUnit, setHabitUnit] = useState("min");
 
+  // Backup import state
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    state: AppState;
+  } | null>(null);
+  const [isImportingBackup, setIsImportingBackup] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
   const [confirmReset, setConfirmReset] = useState(false);
-  const [confirmDemo, setConfirmDemo] = useState(false);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,6 +191,68 @@ function SettingsModalContent() {
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleBackupFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setImportFeedback(null);
+    setPendingImport(null);
+
+    if (file.size > 5 * 1024 * 1024) {
+      setImportFeedback({
+        type: "error",
+        text: "O arquivo é muito grande (máximo de 5 MB).",
+      });
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = parseBackupJson(text);
+      if (!parsed.ok) {
+        setImportFeedback({ type: "error", text: parsed.error });
+        return;
+      }
+      setPendingImport({ fileName: file.name, state: parsed.state });
+    } catch {
+      setImportFeedback({
+        type: "error",
+        text: "Não foi possível ler o arquivo selecionado.",
+      });
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!pendingImport || isImportingBackup) return;
+    const target = pendingImport;
+    setImportFeedback(null);
+    setIsImportingBackup(true);
+
+    const res = await importBackupState(target.state);
+    setIsImportingBackup(false);
+    setPendingImport(null);
+
+    // Local state is already restored even if cloud sync returns an offline warning
+    setName(target.state.profile.name);
+    setWaterGoalDraft(String(target.state.profile.waterGoalMl));
+
+    if (!res.ok) {
+      setImportFeedback({
+        type: "error",
+        text: res.error ?? "Não foi possível importar o backup.",
+      });
+      return;
+    }
+
+    setImportFeedback({
+      type: "success",
+      text: "Backup importado com sucesso!",
+    });
   };
 
   return (
@@ -582,15 +660,38 @@ function SettingsModalContent() {
 
       {/* Discreet Data & Account Management */}
       <div className="space-y-3 pt-5 border-t border-[var(--border-glass)]">
-        <div>
-          <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
-            Dados e conta
-          </h3>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Seus dados ficam salvos localmente no navegador com arquitetura
-            pronta para sincronização em nuvem.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+              Dados e conta
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Exporte ou importe seu backup em JSON e gerencie os dados do seu espaço.
+            </p>
+          </div>
+
+          {!isSandbox && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsSettingsOpen(false);
+                setIsTutorialOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1.5 font-display text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer shrink-0"
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span>Ver tutorial rápido</span>
+            </button>
+          )}
         </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => void handleBackupFileSelected(e)}
+        />
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -602,39 +703,16 @@ function SettingsModalContent() {
             <span>Exportar backup (JSON)</span>
           </button>
 
-          {!confirmDemo ? (
+          {!isSandbox && (
             <button
               type="button"
-              onClick={() => setConfirmDemo(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+              disabled={isImportingBackup}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
             >
-              <Database className="h-3.5 w-3.5 text-[var(--accent-purple-text)]" />
-              <span>Carregar dados de demonstração</span>
+              <Upload className="h-3.5 w-3.5 text-[var(--accent-purple-text)]" />
+              <span>Importar backup (JSON)</span>
             </button>
-          ) : (
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-3 py-1.5">
-              <span className="text-xs text-[var(--text-primary)]">
-                Substituir dados atuais?
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  await loadDemoData();
-                  setConfirmDemo(false);
-                  setIsSettingsOpen(false);
-                }}
-                className="rounded-lg bg-[#B8FF00] px-2.5 py-1 text-xs font-bold text-[#09090B] cursor-pointer"
-              >
-                Sim, carregar
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDemo(false)}
-                className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
           )}
 
           {!confirmReset ? (
@@ -670,6 +748,62 @@ function SettingsModalContent() {
             </div>
           )}
         </div>
+
+        {pendingImport && (
+          <div className="rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] p-3.5 space-y-2.5">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-[var(--text-primary)]">
+                Isso substituirá seus dados atuais pelo backup selecionado. Deseja continuar?
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                Arquivo: {pendingImport.fileName}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isImportingBackup}
+                onClick={() => void handleConfirmImport()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-4 py-1.5 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer disabled:opacity-60"
+              >
+                {isImportingBackup ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#09090B]" />
+                    <span>Importando...</span>
+                  </>
+                ) : (
+                  <span>Confirmar importação</span>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={isImportingBackup}
+                onClick={() => setPendingImport(null)}
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {importFeedback && (
+          <div
+            role={importFeedback.type === "error" ? "alert" : "status"}
+            className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+              importFeedback.type === "error"
+                ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+                : "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+            }`}
+          >
+            {importFeedback.type === "error" ? (
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+            )}
+            <span>{importFeedback.text}</span>
+          </div>
+        )}
       </div>
     </div>
   );

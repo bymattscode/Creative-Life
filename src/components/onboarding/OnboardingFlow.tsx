@@ -46,7 +46,7 @@ const STEP_LABELS = [
 ] as const;
 
 export function OnboardingFlow() {
-  const { state, completeOnboarding, loadDemoData } = useCreativeLife();
+  const { state, completeOnboarding } = useCreativeLife();
   const { theme, toggleTheme } = useTheme();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -298,15 +298,7 @@ export function OnboardingFlow() {
                   </div>
                 </div>
 
-                <div className="pt-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-[var(--border-glass)]">
-                  <button
-                    type="button"
-                    onClick={() => void loadDemoData()}
-                    className="text-xs font-medium text-[var(--text-secondary)] underline-offset-4 hover:text-[var(--text-primary)] hover:underline py-2 cursor-pointer text-center sm:text-left"
-                  >
-                    Explorar com dados de demonstração
-                  </button>
-
+                <div className="pt-4 flex items-center justify-end gap-3 border-t border-[var(--border-glass)]">
                   <button
                     type="button"
                     onClick={() => setStep(2)}
