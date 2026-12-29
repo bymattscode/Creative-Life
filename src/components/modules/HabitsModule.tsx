@@ -21,6 +21,7 @@ import {
   Trash2,
   Trophy,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
@@ -92,6 +93,14 @@ function getHeatmapCellStyle(
   return isLight
     ? "bg-[#65A30D] border-[#4D7C0F] shadow-[0_0_8px_rgba(101,163,13,0.35)]"
     : "bg-[#B8FF00] border-[#B8FF00] shadow-[0_0_10px_rgba(184,255,0,0.45)]";
+}
+
+function mapActionCountToIntensity(count: number): number {
+  if (count <= 0) return 0;
+  if (count === 1) return 0.25;
+  if (count <= 3) return 0.5;
+  if (count <= 5) return 0.75;
+  return 1;
 }
 
 function formatQuantitativeValue(habit: HabitDefinition, value: number): string {
@@ -273,11 +282,18 @@ function HabitFormContent({
 }
 
 export function HabitsModule() {
+  const { user } = useAuth();
   const {
     state,
     todayKey,
     currentDate,
     streakStats,
+    hasCollaborators,
+    isReadOnly,
+    myShares,
+    activeSharedWorkspace,
+    activityActors,
+    actorDailyCounts,
     addHabit,
     updateHabit,
     toggleHabitHidden,
@@ -297,13 +313,89 @@ export function HabitsModule() {
   const [customIncrements, setCustomIncrements] = useState<
     Record<string, string>
   >({});
+  const [selectedHeatmapActorId, setSelectedHeatmapActorId] =
+    useState<string>("all");
 
   const [hoveredCell, setHoveredCell] = useState<{
     formattedDate: string;
     pct: number;
     completed: number;
     total: number;
+    actionCount?: number;
+    actorLabel?: string;
   } | null>(null);
+
+  const currentUserId = user?.id ?? null;
+
+  const heatmapActorOptions = useMemo(() => {
+    if (!hasCollaborators) return [];
+    const seen = new Set<string>();
+    const options: { id: string; label: string }[] = [
+      { id: "all", label: "Todos" },
+    ];
+
+    if (currentUserId) {
+      seen.add(currentUserId);
+      options.push({ id: currentUserId, label: "Você" });
+    }
+
+    if (
+      activeSharedWorkspace?.ownerId &&
+      !seen.has(activeSharedWorkspace.ownerId)
+    ) {
+      seen.add(activeSharedWorkspace.ownerId);
+      options.push({
+        id: activeSharedWorkspace.ownerId,
+        label: activeSharedWorkspace.ownerName,
+      });
+    }
+
+    for (const share of myShares) {
+      if (
+        share.status === "accepted" &&
+        share.memberId &&
+        !seen.has(share.memberId)
+      ) {
+        seen.add(share.memberId);
+        options.push({
+          id: share.memberId,
+          label: share.memberName || share.memberEmail || "Colaborador",
+        });
+      }
+    }
+
+    for (const actor of activityActors) {
+      if (actor.id && !seen.has(actor.id)) {
+        seen.add(actor.id);
+        options.push({
+          id: actor.id,
+          label: actor.name || "Colaborador",
+        });
+      }
+    }
+
+    return options;
+  }, [
+    hasCollaborators,
+    currentUserId,
+    activeSharedWorkspace,
+    myShares,
+    activityActors,
+  ]);
+
+  const effectiveHeatmapActorId = useMemo(() => {
+    if (!hasCollaborators || selectedHeatmapActorId === "all") return "all";
+    return heatmapActorOptions.some((o) => o.id === selectedHeatmapActorId)
+      ? selectedHeatmapActorId
+      : "all";
+  }, [hasCollaborators, selectedHeatmapActorId, heatmapActorOptions]);
+
+  const selectedHeatmapActorLabel = useMemo(() => {
+    const found = heatmapActorOptions.find(
+      (o) => o.id === effectiveHeatmapActorId
+    );
+    return found?.label ?? "Colaborador";
+  }, [heatmapActorOptions, effectiveHeatmapActorId]);
 
   const visibleHabits = useMemo(
     () => state.habits.filter((h) => !h.hidden),
@@ -346,6 +438,46 @@ export function HabitsModule() {
     return map;
   }, [heatmapData.monthMarkers]);
 
+  const actorHeatmapStats = useMemo(() => {
+    if (effectiveHeatmapActorId === "all") return null;
+    const dailyMap = actorDailyCounts[effectiveHeatmapActorId] ?? {};
+    const orderedPastCells = heatmapData.weeks
+      .flat()
+      .filter((c) => !c.isFuture)
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+
+    let bestStreak = 0;
+    let run = 0;
+    let activeDays = 0;
+
+    for (const cell of orderedPastCells) {
+      const count = dailyMap[cell.dateKey] ?? 0;
+      if (count > 0) {
+        activeDays += 1;
+        run += 1;
+        if (run > bestStreak) bestStreak = run;
+      } else {
+        run = 0;
+      }
+    }
+
+    let currentStreak = 0;
+    for (let i = orderedPastCells.length - 1; i >= 0; i -= 1) {
+      const cell = orderedPastCells[i];
+      const count = dailyMap[cell.dateKey] ?? 0;
+      if (count > 0) {
+        currentStreak += 1;
+      } else if (i === orderedPastCells.length - 1) {
+        // Allow active streak if today hasn't logged actions yet
+        continue;
+      } else {
+        break;
+      }
+    }
+
+    return { currentStreak, bestStreak, activeDays };
+  }, [effectiveHeatmapActorId, actorDailyCounts, heatmapData.weeks]);
+
   const completedTodayCount = countCompletedHabits(
     todayKey,
     visibleHabits,
@@ -379,30 +511,32 @@ export function HabitsModule() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {hiddenHabits.length > 0 && (
+        {!isReadOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            {hiddenHabits.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHiddenDrawer((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--accent-purple-text)] cursor-pointer"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Ocultos ({hiddenHabits.length})</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => setShowHiddenDrawer((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--accent-purple-text)] cursor-pointer"
+              onClick={() => {
+                setEditingHabit(null);
+                setHabitModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
             >
-              <Eye className="h-3.5 w-3.5" />
-              <span>Ocultos ({hiddenHabits.length})</span>
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              <span>Novo hábito</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingHabit(null);
-              setHabitModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>Novo hábito</span>
-          </button>
-        </div>
+          </div>
+        )}
       </section>
 
       {/* Hidden habits restore bar */}
@@ -476,10 +610,13 @@ export function HabitsModule() {
                       <div className="h-full w-full flex items-center justify-between gap-3">
                         <motion.button
                           type="button"
-                          whileTap={{ scale: 0.97 }}
+                          disabled={isReadOnly}
+                          whileTap={isReadOnly ? undefined : { scale: 0.97 }}
                           onClick={() => toggleBooleanHabit(habit.id, todayKey)}
                           aria-pressed={done}
-                          className="min-w-0 flex-1 flex items-center gap-3 text-left cursor-pointer"
+                          className={`min-w-0 flex-1 flex items-center gap-3 text-left ${
+                            isReadOnly ? "cursor-default" : "cursor-pointer"
+                          }`}
                         >
                           <span
                             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all ${
@@ -510,36 +647,38 @@ export function HabitsModule() {
                           </div>
                         </motion.button>
 
-                        <div className="shrink-0 flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingHabit(habit);
-                              setHabitModalOpen(true);
-                            }}
-                            aria-label={`Editar hábito ${habit.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleHabitHidden(habit.id)}
-                            aria-label={`Ocultar hábito ${habit.name}`}
-                            title="Ocultar hábito"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <EyeOff className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteHabit(habit.id)}
-                            aria-label={`Remover hábito ${habit.name}`}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                        {!isReadOnly && (
+                          <div className="shrink-0 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingHabit(habit);
+                                setHabitModalOpen(true);
+                              }}
+                              aria-label={`Editar hábito ${habit.name}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleHabitHidden(habit.id)}
+                              aria-label={`Ocultar hábito ${habit.name}`}
+                              title="Ocultar hábito"
+                              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              <EyeOff className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteHabit(habit.id)}
+                              aria-label={`Remover hábito ${habit.name}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </GlassCard>
                   );
@@ -597,7 +736,8 @@ export function HabitsModule() {
                           <div className="flex items-center justify-between gap-2">
                             <motion.button
                               type="button"
-                              whileTap={{ scale: 0.98 }}
+                              disabled={isReadOnly}
+                              whileTap={isReadOnly ? undefined : { scale: 0.98 }}
                               onClick={() =>
                                 setHabitValue(
                                   habit.id,
@@ -606,7 +746,9 @@ export function HabitsModule() {
                                 )
                               }
                               aria-pressed={done}
-                              className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                              className={`flex-1 min-w-0 flex items-center gap-3 text-left ${
+                                isReadOnly ? "cursor-default" : "cursor-pointer"
+                              }`}
                             >
                               <span
                                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all ${
@@ -635,34 +777,38 @@ export function HabitsModule() {
                               <span className="font-display text-xs font-bold text-[var(--accent-lime-text)] tabular-nums mr-1">
                                 {pct}%
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingHabit(habit);
-                                  setHabitModalOpen(true);
-                                }}
-                                aria-label={`Editar hábito ${habit.name}`}
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => toggleHabitHidden(habit.id)}
-                                aria-label={`Ocultar hábito ${habit.name}`}
-                                title="Ocultar hábito"
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                              >
-                                <EyeOff className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => deleteHabit(habit.id)}
-                                aria-label={`Remover hábito ${habit.name}`}
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              {!isReadOnly && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingHabit(habit);
+                                      setHabitModalOpen(true);
+                                    }}
+                                    aria-label={`Editar hábito ${habit.name}`}
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleHabitHidden(habit.id)}
+                                    aria-label={`Ocultar hábito ${habit.name}`}
+                                    title="Ocultar hábito"
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                                  >
+                                    <EyeOff className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteHabit(habit.id)}
+                                    aria-label={`Remover hábito ${habit.name}`}
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </div>
 
@@ -681,81 +827,83 @@ export function HabitsModule() {
                         </div>
 
                         {/* Right: Compact Inline Controls */}
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={() =>
-                              addHabitValue(habit.id, todayKey, -stepSmall)
-                            }
-                            aria-label={`Reduzir ${stepSmall}${unitSuffix} em ${habit.name}`}
-                            className="inline-flex h-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums cursor-pointer"
-                          >
-                            <Minus className="h-3 w-3" />
-                          </motion.button>
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={() =>
-                              addHabitValue(habit.id, todayKey, stepSmall)
-                            }
-                            className="h-8 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 font-display text-xs font-bold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] tabular-nums cursor-pointer"
-                          >
-                            +{stepSmall}
-                            {unitSuffix}
-                          </motion.button>
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={() =>
-                              addHabitValue(habit.id, todayKey, stepLarge)
-                            }
-                            className="h-8 rounded-full bg-[#B8FF00] px-3 font-display text-xs font-bold text-[#09090B] tabular-nums cursor-pointer"
-                          >
-                            +{stepLarge}
-                            {unitSuffix}
-                          </motion.button>
+                        {!isReadOnly && (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              onClick={() =>
+                                addHabitValue(habit.id, todayKey, -stepSmall)
+                              }
+                              aria-label={`Reduzir ${stepSmall}${unitSuffix} em ${habit.name}`}
+                              className="inline-flex h-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] tabular-nums cursor-pointer"
+                            >
+                              <Minus className="h-3 w-3" />
+                            </motion.button>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              onClick={() =>
+                                addHabitValue(habit.id, todayKey, stepSmall)
+                              }
+                              className="h-8 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 font-display text-xs font-bold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] tabular-nums cursor-pointer"
+                            >
+                              +{stepSmall}
+                              {unitSuffix}
+                            </motion.button>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.94 }}
+                              onClick={() =>
+                                addHabitValue(habit.id, todayKey, stepLarge)
+                              }
+                              className="h-8 rounded-full bg-[#B8FF00] px-3 font-display text-xs font-bold text-[#09090B] tabular-nums cursor-pointer"
+                            >
+                              +{stepLarge}
+                              {unitSuffix}
+                            </motion.button>
 
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              const raw = (
-                                customIncrements[habit.id] ?? ""
-                              ).trim();
-                              const delta = Number(raw);
-                              if (!raw || !Number.isFinite(delta) || delta <= 0)
-                                return;
-                              addHabitValue(habit.id, todayKey, delta);
-                              setCustomIncrements((prev) => ({
-                                ...prev,
-                                [habit.id]: "",
-                              }));
-                            }}
-                            className="flex items-center gap-1"
-                          >
-                            <input
-                              type="number"
-                              min={1}
-                              value={customIncrements[habit.id] ?? ""}
-                              onChange={(e) =>
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const raw = (
+                                  customIncrements[habit.id] ?? ""
+                                ).trim();
+                                const delta = Number(raw);
+                                if (!raw || !Number.isFinite(delta) || delta <= 0)
+                                  return;
+                                addHabitValue(habit.id, todayKey, delta);
                                 setCustomIncrements((prev) => ({
                                   ...prev,
-                                  [habit.id]: e.target.value,
-                                }))
-                              }
-                              placeholder={`+${unitSuffix || "un"}`}
-                              aria-label={`Adicionar quantidade personalizada para ${habit.name}`}
-                              className="cl-input w-20 h-8 rounded-full px-2.5 text-[11px] tabular-nums"
-                            />
-                            <button
-                              type="submit"
-                              aria-label={`Somar quantidade personalizada em ${habit.name}`}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--accent-lime-text)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
+                                  [habit.id]: "",
+                                }));
+                              }}
+                              className="flex items-center gap-1"
                             >
-                              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                            </button>
-                          </form>
-                        </div>
+                              <input
+                                type="number"
+                                min={1}
+                                value={customIncrements[habit.id] ?? ""}
+                                onChange={(e) =>
+                                  setCustomIncrements((prev) => ({
+                                    ...prev,
+                                    [habit.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder={`+${unitSuffix || "un"}`}
+                                aria-label={`Adicionar quantidade personalizada para ${habit.name}`}
+                                className="cl-input w-20 h-8 rounded-full px-2.5 text-[11px] tabular-nums"
+                              />
+                              <button
+                                type="submit"
+                                aria-label={`Somar quantidade personalizada em ${habit.name}`}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--accent-lime-text)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
+                              >
+                                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                              </button>
+                            </form>
+                          </div>
+                        )}
                       </div>
                     </GlassCard>
                   );
@@ -773,7 +921,9 @@ export function HabitsModule() {
             Grade semanal clicável
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Toque em qualquer dia até hoje para ajustar seu histórico da semana.
+            {isReadOnly
+              ? "Histórico da semana em Modo Leitura."
+              : "Toque em qualquer dia até hoje para ajustar seu histórico da semana."}
           </p>
         </div>
 
@@ -824,9 +974,14 @@ export function HabitsModule() {
                       <div key={day.dateKey} className="flex justify-center">
                         <motion.button
                           type="button"
-                          disabled={day.isFuture}
-                          whileTap={day.isFuture ? undefined : { scale: 0.9 }}
+                          disabled={day.isFuture || isReadOnly}
+                          whileTap={
+                            day.isFuture || isReadOnly
+                              ? undefined
+                              : { scale: 0.9 }
+                          }
                           onClick={() => {
+                            if (isReadOnly) return;
                             if (habit.kind === "boolean") {
                               toggleBooleanHabit(habit.id, day.dateKey);
                             } else {
@@ -843,12 +998,12 @@ export function HabitsModule() {
                             day.isFuture
                               ? "border-[var(--border-glass)] bg-transparent opacity-30 cursor-not-allowed"
                               : done
-                                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow cursor-pointer"
+                                ? `border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow ${isReadOnly ? "cursor-default" : "cursor-pointer"}`
                                 : partial
-                                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)] cursor-pointer"
+                                  ? `border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)] ${isReadOnly ? "cursor-default" : "cursor-pointer"}`
                                   : day.isToday
-                                    ? "border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:border-[var(--accent-lime-border)] cursor-pointer"
-                                    : "border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] cursor-pointer"
+                                    ? `border-[var(--border-strong)] bg-[var(--surface-subtle)] ${isReadOnly ? "cursor-default" : "hover:border-[var(--accent-lime-border)] cursor-pointer"}`
+                                    : `border-[var(--border-glass)] bg-[var(--surface-subtle)] ${isReadOnly ? "cursor-default" : "hover:border-[var(--border-strong)] cursor-pointer"}`
                           }`}
                         >
                           {done ? (
@@ -870,14 +1025,48 @@ export function HabitsModule() {
       {/* Consistency Heatmap (Full Year: 53 Weeks / 365 Days, 100% fluid desktop width) + Streak Stats */}
       <GlassCard padding="md">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-              Mapa de Consistência
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Últimos 12 meses (365 dias) de execução diária em intensidade
-              lime.
-            </p>
+          <div className="space-y-2.5">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                Mapa de Consistência
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {effectiveHeatmapActorId === "all"
+                  ? "Últimos 12 meses (365 dias) de execução diária em intensidade lime."
+                  : `Produtividade de ${selectedHeatmapActorLabel} nos últimos 365 dias neste espaço.`}
+              </p>
+            </div>
+
+            {/* Collaborator Productivity Filter (ONLY when hasCollaborators === true) */}
+            {hasCollaborators && heatmapActorOptions.length > 1 && (
+              <div
+                role="group"
+                aria-label="Filtrar mapa de consistência por colaborador"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {heatmapActorOptions.map((opt) => {
+                  const isActive = effectiveHeatmapActorId === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setSelectedHeatmapActorId(opt.id);
+                        setHoveredCell(null);
+                      }}
+                      className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                        isActive
+                          ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
+                          : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -887,7 +1076,10 @@ export function HabitsModule() {
                 <span className="truncate">Sequência</span>
               </div>
               <p className="mt-1 font-display text-base font-bold text-[var(--text-primary)] tabular-nums">
-                {streakStats.currentStreak}d
+                {actorHeatmapStats
+                  ? actorHeatmapStats.currentStreak
+                  : streakStats.currentStreak}
+                d
               </p>
             </div>
             <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 py-2 min-w-0">
@@ -896,16 +1088,23 @@ export function HabitsModule() {
                 <span className="truncate">Recorde</span>
               </div>
               <p className="mt-1 font-display text-base font-bold text-[var(--text-primary)] tabular-nums">
-                {streakStats.bestStreak}d
+                {actorHeatmapStats
+                  ? actorHeatmapStats.bestStreak
+                  : streakStats.bestStreak}
+                d
               </p>
             </div>
             <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 py-2 min-w-0">
               <div className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
                 <Activity className="h-3.5 w-3.5 text-[var(--accent-lime-text)] shrink-0" />
-                <span className="truncate">Média anual</span>
+                <span className="truncate">
+                  {actorHeatmapStats ? "Dias ativos" : "Média anual"}
+                </span>
               </div>
               <p className="mt-1 font-display text-base font-bold text-[var(--accent-lime-text)] tabular-nums">
-                {streakStats.averageYear}%
+                {actorHeatmapStats
+                  ? `${actorHeatmapStats.activeDays}d`
+                  : `${streakStats.averageYear}%`}
               </p>
             </div>
           </div>
@@ -963,21 +1162,34 @@ export function HabitsModule() {
                     className="min-w-0 grid grid-rows-7 gap-[3px]"
                   >
                     {weekCol.map((cell) => {
+                      const isActorMode = effectiveHeatmapActorId !== "all";
+                      const actionCount =
+                        !cell.isFuture && isActorMode
+                          ? (actorDailyCounts[effectiveHeatmapActorId]?.[
+                              cell.dateKey
+                            ] ?? 0)
+                          : 0;
                       const rate = cell.isFuture
                         ? 0
-                        : computeHabitCompletionRate(
-                            cell.dateKey,
-                            visibleHabits,
-                            state.habitLogs
-                          );
-                      const completed = cell.isFuture
-                        ? 0
-                        : countCompletedHabits(
-                            cell.dateKey,
-                            visibleHabits,
-                            state.habitLogs
-                          );
+                        : isActorMode
+                          ? mapActionCountToIntensity(actionCount)
+                          : computeHabitCompletionRate(
+                              cell.dateKey,
+                              visibleHabits,
+                              state.habitLogs
+                            );
+                      const completed =
+                        cell.isFuture || isActorMode
+                          ? 0
+                          : countCompletedHabits(
+                              cell.dateKey,
+                              visibleHabits,
+                              state.habitLogs
+                            );
                       const pct = Math.round(rate * 100);
+                      const ariaText = isActorMode
+                        ? `${cell.formattedDate}: ${actionCount} ${actionCount === 1 ? "ação registrada" : "ações registradas"} (${selectedHeatmapActorLabel})`
+                        : `${cell.formattedDate}: ${pct}% (${completed} de ${visibleHabits.length} hábitos)`;
 
                       return (
                         <button
@@ -990,6 +1202,12 @@ export function HabitsModule() {
                               pct,
                               completed,
                               total: visibleHabits.length,
+                              actionCount: isActorMode
+                                ? actionCount
+                                : undefined,
+                              actorLabel: isActorMode
+                                ? selectedHeatmapActorLabel
+                                : undefined,
                             })
                           }
                           onFocus={() =>
@@ -998,10 +1216,16 @@ export function HabitsModule() {
                               pct,
                               completed,
                               total: visibleHabits.length,
+                              actionCount: isActorMode
+                                ? actionCount
+                                : undefined,
+                              actorLabel: isActorMode
+                                ? selectedHeatmapActorLabel
+                                : undefined,
                             })
                           }
                           onMouseLeave={() => setHoveredCell(null)}
-                          aria-label={`${cell.formattedDate}: ${pct}% (${completed} de ${visibleHabits.length} hábitos)`}
+                          aria-label={ariaText}
                           className={`w-full aspect-square rounded-[2px] border transition-transform hover:scale-125 focus-visible:scale-125 ${
                             cell.isToday
                               ? "ring-1 ring-inset ring-[var(--text-primary)]"
@@ -1021,13 +1245,26 @@ export function HabitsModule() {
         <div className="mt-4 pt-3 border-t border-[var(--border-glass)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div className="text-[var(--text-secondary)] min-h-[18px]">
             {hoveredCell ? (
-              <span className="text-[var(--text-primary)] tabular-nums">
-                <strong className="font-semibold text-[var(--accent-lime-text)]">
-                  {hoveredCell.formattedDate}:
-                </strong>{" "}
-                {hoveredCell.pct}% ({hoveredCell.completed}/{hoveredCell.total}{" "}
-                hábitos)
-              </span>
+              hoveredCell.actionCount !== undefined ? (
+                <span className="text-[var(--text-primary)] tabular-nums">
+                  <strong className="font-semibold text-[var(--accent-lime-text)]">
+                    {hoveredCell.formattedDate}:
+                  </strong>{" "}
+                  {hoveredCell.actionCount}{" "}
+                  {hoveredCell.actionCount === 1
+                    ? "ação registrada"
+                    : "ações registradas"}{" "}
+                  ({hoveredCell.actorLabel})
+                </span>
+              ) : (
+                <span className="text-[var(--text-primary)] tabular-nums">
+                  <strong className="font-semibold text-[var(--accent-lime-text)]">
+                    {hoveredCell.formattedDate}:
+                  </strong>{" "}
+                  {hoveredCell.pct}% ({hoveredCell.completed}/
+                  {hoveredCell.total} hábitos)
+                </span>
+              )
             ) : (
               <span>
                 Passe o cursor ou toque em um quadrado para ver os detalhes do

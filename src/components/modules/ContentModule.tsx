@@ -430,6 +430,8 @@ export function ContentModule() {
   const {
     state,
     todayKey,
+    hasCollaborators,
+    isReadOnly,
     addContentItem,
     updateContentItem,
     reorderContentItem,
@@ -482,11 +484,13 @@ export function ContentModule() {
   }, [visibleContentItems, scheduleFilter]);
 
   const openCreateModal = () => {
+    if (isReadOnly) return;
     setEditingItem(null);
     setModalOpen(true);
   };
 
   const openEditModal = (item: ContentItem) => {
+    if (isReadOnly) return;
     setEditingItem(item);
     setModalOpen(true);
   };
@@ -515,6 +519,7 @@ export function ContentModule() {
     e: React.DragEvent<HTMLDivElement>,
     itemId: string
   ) => {
+    if (isReadOnly) return;
     wasDraggingRef.current = true;
     setDraggedId(itemId);
     e.dataTransfer.effectAllowed = "move";
@@ -526,6 +531,7 @@ export function ContentModule() {
     targetItem: ContentItem,
     stage: ContentStage
   ) => {
+    if (isReadOnly) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
@@ -550,6 +556,7 @@ export function ContentModule() {
     stage: ContentStage,
     stageItems: ContentItem[]
   ) => {
+    if (isReadOnly) return;
     e.preventDefault();
     e.stopPropagation();
     const sourceId = draggedId || e.dataTransfer.getData("text/plain");
@@ -577,6 +584,7 @@ export function ContentModule() {
     e: React.DragEvent<HTMLDivElement>,
     stage: ContentStage
   ) => {
+    if (isReadOnly) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
     setDragOverStage(stage);
@@ -599,6 +607,7 @@ export function ContentModule() {
     e: React.DragEvent<HTMLDivElement>,
     stage: ContentStage
   ) => {
+    if (isReadOnly) return;
     e.preventDefault();
     const sourceId = draggedId || e.dataTransfer.getData("text/plain");
     if (sourceId) {
@@ -677,14 +686,16 @@ export function ContentModule() {
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>Novo conteúdo</span>
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              <span>Novo conteúdo</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -800,7 +811,7 @@ export function ContentModule() {
                           return (
                             <div
                               key={item.id}
-                              draggable
+                              draggable={!isReadOnly}
                               onDragStart={(e) =>
                                 handleCardDragStart(e, item.id)
                               }
@@ -812,19 +823,28 @@ export function ContentModule() {
                               }
                               onDragEnd={resetDragState}
                               onClick={() => {
-                                if (wasDraggingRef.current) return;
+                                if (isReadOnly || wasDraggingRef.current) return;
                                 openEditModal(item);
                               }}
-                              role="button"
-                              tabIndex={0}
+                              role={isReadOnly ? undefined : "button"}
+                              tabIndex={isReadOnly ? undefined : 0}
                               onKeyDown={(e) => {
+                                if (isReadOnly) return;
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
                                   openEditModal(item);
                                 }
                               }}
-                              aria-label={`Abrir ou arrastar conteúdo ${item.title}`}
-                              className={`relative min-w-0 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] p-3 transition-all hover:border-[var(--border-strong)] flex flex-col gap-2.5 cursor-grab active:cursor-grabbing select-none ${
+                              aria-label={
+                                isReadOnly
+                                  ? undefined
+                                  : `Abrir ou arrastar conteúdo ${item.title}`
+                              }
+                              className={`relative min-w-0 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] p-3 transition-all flex flex-col gap-2.5 select-none ${
+                                isReadOnly
+                                  ? "cursor-default"
+                                  : "hover:border-[var(--border-strong)] cursor-grab active:cursor-grabbing"
+                              } ${
                                 isBeingDragged ? "opacity-40 scale-[0.98]" : ""
                               }`}
                             >
@@ -876,6 +896,12 @@ export function ContentModule() {
                                   </span>
                                 )}
                               </div>
+
+                              {hasCollaborators && item.updatedByName && (
+                                <p className="truncate text-[10px] text-[var(--text-secondary)]">
+                                  Editado por {item.updatedByName}
+                                </p>
+                              )}
 
                               {showDropAfter && (
                                 <span
@@ -982,16 +1008,23 @@ export function ContentModule() {
                                 Gancho: {item.hook}
                               </p>
                             )}
+                            {hasCollaborators && item.updatedByName && (
+                              <p className="mt-1 text-[10px] text-[var(--text-secondary)]">
+                                Editado por {item.updatedByName}
+                              </p>
+                            )}
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(item)}
-                          className="self-start sm:self-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] cursor-pointer shrink-0"
-                        >
-                          Editar peça
-                        </button>
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            className="self-start sm:self-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] cursor-pointer shrink-0"
+                          >
+                            Editar peça
+                          </button>
+                        )}
                       </div>
                     </GlassCard>
                   );

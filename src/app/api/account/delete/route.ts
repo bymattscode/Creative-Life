@@ -307,6 +307,36 @@ export async function DELETE(request: Request) {
         .delete()
         .eq("user_id", verifiedUser.id);
 
+      // Clean up collaboration shares (as owner, member, or pending email invite) and activity logs
+      await adminClient
+        .from("workspace_shares")
+        .delete()
+        .eq("owner_id", verifiedUser.id);
+
+      await adminClient
+        .from("workspace_shares")
+        .delete()
+        .eq("member_id", verifiedUser.id);
+
+      const normalizedVerifiedEmail = verifiedUser.email?.trim().toLowerCase();
+      if (normalizedVerifiedEmail) {
+        await adminClient
+          .from("workspace_shares")
+          .delete()
+          .eq("member_email", normalizedVerifiedEmail)
+          .is("member_id", null);
+      }
+
+      await adminClient
+        .from("workspace_activity_log")
+        .delete()
+        .eq("workspace_owner_id", verifiedUser.id);
+
+      await adminClient
+        .from("workspace_activity_log")
+        .delete()
+        .eq("actor_id", verifiedUser.id);
+
       const { error: workspaceError } = await adminClient
         .from("user_workspace")
         .delete()
@@ -381,6 +411,16 @@ export async function DELETE(request: Request) {
       .from("user_profiles")
       .delete()
       .eq("user_id", verifiedUser.id);
+
+    await rlsClient
+      .from("workspace_shares")
+      .delete()
+      .eq("owner_id", verifiedUser.id);
+
+    await rlsClient
+      .from("workspace_shares")
+      .delete()
+      .eq("member_id", verifiedUser.id);
 
     const { error: rlsDeleteError } = await rlsClient
       .from("user_workspace")

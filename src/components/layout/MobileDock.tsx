@@ -3,25 +3,14 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
-import { MODULE_METADATA, type ModuleId } from "@/lib/storage";
+import { MODULE_METADATA } from "@/lib/storage";
 import { MODULE_ICONS } from "./TopNav";
 
-const MODULE_ORDER: ModuleId[] = [
-  "overview",
-  "week",
-  "habits",
-  "goals",
-  "reading",
-  "notes",
-  "content",
-];
-
 export function MobileDock() {
-  const { state, isSandbox, activeModule, setActiveModule } = useCreativeLife();
+  const { isSandbox, activeModule, setActiveModule, allowedModules } =
+    useCreativeLife();
 
-  const visibleModules = MODULE_ORDER.filter(
-    (id) => id === "overview" || state.profile.enabledModules.includes(id)
-  );
+  const visibleModules = allowedModules;
 
   return (
     <nav

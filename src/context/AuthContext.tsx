@@ -41,8 +41,31 @@ import {
   trackEvent,
   usePostHogReady,
 } from "@/lib/analytics/events";
+import {
+  POST_AUTH_REDIRECT_KEY,
+  sanitizeInviteRedirectPath,
+} from "@/lib/collaboration/types";
 
 const GOOGLE_SIGNUP_INTENT_KEY = "cl_google_signup_intent";
+
+function persistPendingInviteRedirectForOAuth(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const urlNext = new URLSearchParams(window.location.search).get("next");
+    const sessionNext = window.sessionStorage.getItem(POST_AUTH_REDIRECT_KEY);
+    const localNext = window.localStorage.getItem(POST_AUTH_REDIRECT_KEY);
+    const safeNext =
+      sanitizeInviteRedirectPath(urlNext) ??
+      sanitizeInviteRedirectPath(sessionNext) ??
+      sanitizeInviteRedirectPath(localNext);
+    if (safeNext) {
+      window.localStorage.setItem(POST_AUTH_REDIRECT_KEY, safeNext);
+      window.sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, safeNext);
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 const RECENT_SIGNUP_WINDOW_MS = 5 * 60 * 1000;
 
 function isRecentlyCreatedUser(createdAt: string | undefined): boolean {
@@ -384,6 +407,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
+        persistPendingInviteRedirectForOAuth();
         if (options?.isSignup && typeof window !== "undefined") {
           try {
             window.sessionStorage.setItem(GOOGLE_SIGNUP_INTENT_KEY, "1");
@@ -487,6 +511,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const utmSource = getCapturedUtmSource();
 
       try {
+        persistPendingInviteRedirectForOAuth();
         const emailRedirectTo =
           typeof window !== "undefined" ? window.location.origin : undefined;
 

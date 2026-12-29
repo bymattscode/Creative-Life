@@ -157,6 +157,23 @@ function safeOptionalString(raw: unknown, maxLen = 10000): string | undefined {
   return trimmed.length > 0 ? trimmed.slice(0, maxLen) : undefined;
 }
 
+const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+function safeOptionalAuthorName(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.replace(CONTROL_CHARS_RE, "").replace(/\s+/g, " ").trim();
+  return cleaned.length > 0 ? cleaned.slice(0, 80) : undefined;
+}
+
+function safeOptionalIsoTimestamp(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 64) return undefined;
+  const parsed = Date.parse(trimmed);
+  if (!Number.isFinite(parsed)) return undefined;
+  return new Date(parsed).toISOString();
+}
+
 export function isValidAppState(candidate: unknown): candidate is Partial<AppState> {
   if (!isPlainRecord(candidate)) {
     return false;
@@ -282,6 +299,8 @@ export function migrateState(raw: Partial<AppState>): AppState {
       checklist,
       createdAt:
         safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
+      updatedByName: safeOptionalAuthorName(entry.updatedByName),
+      updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
     };
   });
 
@@ -351,6 +370,8 @@ export function migrateState(raw: Partial<AppState>): AppState {
             .filter((d) => d.length > 0 && d.length <= 32)
         : [],
       googleEventId,
+      updatedByName: safeOptionalAuthorName(entry.updatedByName),
+      updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
     };
   });
 
@@ -416,6 +437,7 @@ export function migrateState(raw: Partial<AppState>): AppState {
       checklist,
       createdAt,
       updatedAt,
+      updatedByName: safeOptionalAuthorName(entry.updatedByName),
     };
   });
 
@@ -554,6 +576,8 @@ export function migrateState(raw: Partial<AppState>): AppState {
       milestones: rawMilestones,
       createdAt:
         safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
+      updatedByName: safeOptionalAuthorName(entry.updatedByName),
+      updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
     };
   });
 

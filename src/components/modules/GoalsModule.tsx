@@ -975,6 +975,8 @@ export function GoalsModule() {
   const {
     state,
     todayKey,
+    hasCollaborators,
+    isReadOnly,
     addGoalCategory,
     updateGoalCategory,
     deleteGoalCategory,
@@ -1110,11 +1112,13 @@ export function GoalsModule() {
   );
 
   const openCreateModal = () => {
+    if (isReadOnly) return;
     setEditingGoal(null);
     setModalOpen(true);
   };
 
   const openEditModal = (goal: Goal2027) => {
+    if (isReadOnly) return;
     setEditingGoal(goal);
     setModalOpen(true);
   };
@@ -1248,14 +1252,16 @@ export function GoalsModule() {
                 Progresso médio das {goalCategories.length}{" "}
                 {goalCategories.length === 1 ? "área da vida" : "áreas da vida"}
               </span>
-              <button
-                type="button"
-                onClick={openCreateModal}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shrink-0"
-              >
-                <Plus className="h-4 w-4 stroke-[2.5]" />
-                <span>Nova meta</span>
-              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shrink-0"
+                >
+                  <Plus className="h-4 w-4 stroke-[2.5]" />
+                  <span>Nova meta</span>
+                </button>
+              )}
             </div>
           </div>
         </GlassCard>
@@ -1317,14 +1323,16 @@ export function GoalsModule() {
             );
           })}
 
-          <button
-            type="button"
-            onClick={() => setCategoryModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Categoria</span>
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={() => setCategoryModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Categoria</span>
+            </button>
+          )}
         </div>
 
         <GlassSelect
@@ -1371,14 +1379,16 @@ export function GoalsModule() {
                 Limpar filtros
               </button>
             )}
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-            >
-              <Plus className="h-4 w-4 stroke-[2.5]" />
-              <span>Nova meta</span>
-            </button>
+            {!isReadOnly && (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
+              >
+                <Plus className="h-4 w-4 stroke-[2.5]" />
+                <span>Nova meta</span>
+              </button>
+            )}
           </div>
         </GlassCard>
       ) : (
@@ -1429,24 +1439,26 @@ export function GoalsModule() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(goal)}
-                          aria-label={`Editar meta ${goal.title}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteGoal(goal.id)}
-                          aria-label={`Excluir meta ${goal.title}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      {!isReadOnly && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(goal)}
+                            aria-label={`Editar meta ${goal.title}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteGoal(goal.id)}
+                            aria-label={`Excluir meta ${goal.title}`}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     {hasMilestones ? (
@@ -1471,13 +1483,19 @@ export function GoalsModule() {
                         {goal.description}
                       </p>
                     )}
+
+                    {hasCollaborators && goal.updatedByName && (
+                      <p className="mt-1.5 text-[10px] text-[var(--text-secondary)]">
+                        Editado por {goal.updatedByName}
+                      </p>
+                    )}
                   </div>
 
                   {/* Fixed Bottom Progress Section (Single Progress Bar) */}
                   {!hasMilestones ? (
                     <div className="mt-auto pt-4 space-y-2.5">
                       <div className="flex items-center justify-between gap-2 min-h-[28px]">
-                        {editingPctGoalId === goal.id ? (
+                        {!isReadOnly && editingPctGoalId === goal.id ? (
                           <div className="inline-flex items-center gap-1">
                             <input
                               type="number"
@@ -1503,6 +1521,10 @@ export function GoalsModule() {
                               %
                             </span>
                           </div>
+                        ) : isReadOnly ? (
+                          <span className="font-display text-xl font-bold text-[var(--accent-lime-text)] tabular-nums">
+                            {goal.progress}%
+                          </span>
                         ) : (
                           <button
                             type="button"
@@ -1523,17 +1545,19 @@ export function GoalsModule() {
                         )}
 
                         {goal.progress < 100 ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateGoal(goal.id, { progress: 100 })
-                            }
-                            aria-label={`Marcar meta ${goal.title} como 100% concluída`}
-                            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-1 font-display text-[11px] font-bold text-[var(--accent-lime-text)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
-                          >
-                            <Check className="h-3 w-3 stroke-[3]" />
-                            <span>Concluir</span>
-                          </button>
+                          !isReadOnly ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateGoal(goal.id, { progress: 100 })
+                              }
+                              aria-label={`Marcar meta ${goal.title} como 100% concluída`}
+                              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-1 font-display text-[11px] font-bold text-[var(--accent-lime-text)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
+                            >
+                              <Check className="h-3 w-3 stroke-[3]" />
+                              <span>Concluir</span>
+                            </button>
+                          ) : null
                         ) : (
                           <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-[#B8FF00] px-2.5 py-1 font-display text-[11px] font-bold text-[#09090B]">
                             <CheckCircle2 className="h-3 w-3" />
@@ -1547,6 +1571,7 @@ export function GoalsModule() {
                         min={0}
                         max={100}
                         step={1}
+                        disabled={isReadOnly}
                         value={goal.progress}
                         onChange={(e) =>
                           updateGoal(goal.id, {
@@ -1559,7 +1584,7 @@ export function GoalsModule() {
                             "--range-pct": `${goal.progress}%`,
                           } as React.CSSProperties
                         }
-                        className="cl-range"
+                        className={`cl-range ${isReadOnly ? "opacity-80 cursor-default" : ""}`}
                       />
                     </div>
                   ) : (
@@ -1634,10 +1659,15 @@ export function GoalsModule() {
                                 <button
                                   key={m.id}
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() =>
                                     toggleGoalMilestone(goal.id, m.id)
                                   }
-                                  className="w-full flex items-start gap-2.5 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                                  className={`w-full flex items-start gap-2.5 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2 text-left transition-colors ${
+                                    isReadOnly
+                                      ? "cursor-default"
+                                      : "hover:border-[var(--border-strong)] cursor-pointer"
+                                  }`}
                                 >
                                   <span
                                     className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
@@ -1662,16 +1692,18 @@ export function GoalsModule() {
                                 </button>
                               ))}
 
-                              <div className="pt-1.5 flex items-center justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => setMilestonesGoalId(goal.id)}
-                                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer"
-                                >
-                                  <SlidersHorizontal className="h-3 w-3" />
-                                  <span>Gerenciar marcos</span>
-                                </button>
-                              </div>
+                              {!isReadOnly && (
+                                <div className="pt-1.5 flex items-center justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => setMilestonesGoalId(goal.id)}
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer"
+                                  >
+                                    <SlidersHorizontal className="h-3 w-3" />
+                                    <span>Gerenciar marcos</span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           </motion.div>
                         )}

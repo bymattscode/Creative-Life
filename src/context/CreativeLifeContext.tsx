@@ -25,6 +25,15 @@ import {
   markPushPromptDismissed,
   unsubscribeBrowserPush,
 } from "@/lib/push/client";
+import { useWorkspaceCollaboration } from "@/hooks/useWorkspaceCollaboration";
+import {
+  type ActivityLogEntry,
+  type ActorSummary,
+  type OnlinePeer,
+  type PendingInviteForMe,
+  type SharedWorkspaceSummary,
+  type WorkspaceShareItem,
+} from "@/lib/collaboration/types";
 import {
   clearStateForKey,
   createDemoState,
@@ -34,6 +43,7 @@ import {
   fetchCloudWorkspace,
   getUserStorageKey,
   loadStateForKey,
+  migrateState,
   saveStateForKey,
   upsertCloudWorkspace,
   type AppState,
@@ -94,6 +104,29 @@ export interface CreativeLifeContextValue {
   currentDate: Date | null;
   activeModule: ModuleId;
   setActiveModule: (module: ModuleId) => void;
+  allowedModules: ModuleId[];
+  currentActorName: string;
+  myShares: WorkspaceShareItem[];
+  sharedWithMe: SharedWorkspaceSummary[];
+  pendingInvitesForMe: PendingInviteForMe[];
+  sharesLoaded: boolean;
+  refreshShares: () => Promise<void>;
+  activeWorkspaceOwnerId: string | null;
+  switchWorkspace: (ownerId: string | null) => void;
+  activeSharedWorkspace: SharedWorkspaceSummary | null;
+  isViewingSharedWorkspace: boolean;
+  activeShareRole: "owner" | "editor" | "viewer";
+  isReadOnly: boolean;
+  hasSharedSpaces: boolean;
+  hasCollaborators: boolean;
+  onlinePeers: OnlinePeer[];
+  activityEntries: ActivityLogEntry[];
+  actorDailyCounts: Record<string, Record<string, number>>;
+  activityActors: ActorSummary[];
+  isActivityLoading: boolean;
+  refreshActivity: () => Promise<void>;
+  isShareModalOpen: boolean;
+  setIsShareModalOpen: (open: boolean) => void;
   isSettingsOpen: boolean;
   setIsSettingsOpen: (open: boolean) => void;
   isAccountModalOpen: boolean;
@@ -263,6 +296,24 @@ function readModuleFromUrl(): ModuleId | null {
   return null;
 }
 
+const ALL_MODULES_ORDERED: ModuleId[] = [
+  "overview",
+  "week",
+  "habits",
+  "goals",
+  "reading",
+  "notes",
+  "content",
+];
+
+function computeAllowedModules(allowedModulesKey: string): ModuleId[] {
+  const allowedSet = new Set<string>(
+    allowedModulesKey.split(",").filter(Boolean)
+  );
+  const filtered = ALL_MODULES_ORDERED.filter((id) => allowedSet.has(id));
+  return filtered.length > 0 ? filtered : ["overview"];
+}
+
 // Deterministic UTC placeholder state used strictly before client mount
 const SSR_FALLBACK_STATE: AppState = createEmptyState(
   new Date(Date.UTC(2026, 0, 1, 12, 0, 0))
@@ -281,15 +332,8 @@ export function CreativeLifeProvider({
   const isSupabaseEnabled = sandboxMode ? false : auth.isSupabaseEnabled;
   const isAuthLoading = sandboxMode ? false : auth.isAuthLoading;
   const authDisplayName = sandboxMode ? null : auth.authDisplayName;
+  const authEmail = sandboxMode ? null : auth.authEmail;
   const userId = sandboxMode ? null : (auth.user?.id ?? null);
-
-  const targetHydrationKey = sandboxMode
-    ? "sandbox"
-    : isSupabaseEnabled
-      ? isAuthLoading
-        ? null
-        : (userId ?? "signed-out")
-      : "local";
 
   const [state, setState] = useState<AppState>(SSR_FALLBACK_STATE);
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
@@ -301,6 +345,7 @@ export function CreativeLifeProvider({
   const [todayKey, setTodayKey] = useState<string>("2026-01-01");
   const [activeModuleState, setActiveModuleState] =
     useState<ModuleId>("overview");
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isNotificationsModalOpen, setIsNotificationsModalOpen] =
@@ -313,6 +358,216 @@ export function CreativeLifeProvider({
   const [pushPromptResetSeq, setPushPromptResetSeq] = useState(0);
   const [googleCalendarSyncEnabled, setGoogleCalendarSyncEnabled] =
     useState(false);
+
+  const userMutationSeqRef = useRef(0);
+  const lastPersistedSeqRef = useRef(0);
+  const isDirtyRef = useRef(false);
+  const debounceTimerRef = useRef<number | null>(null);
+  const latestStateRef = useRef<AppState>(state);
+  const lastCloudUpdatedAtRef = useRef<string | null>(null);
+  const lastLocalFlushAtRef = useRef(0);
+  const lastRemotePullAtRef = useRef(0);
+  const activeUserIdRef = useRef<string | null>(userId);
+  const syncRequestIdRef = useRef(0);
+  const remotePullTimerRef = useRef<number | null>(null);
+  const sharedOwnerIdRef = useRef<string | null>(null);
+  const isReadOnlyRef = useRef(false);
+  const hasCollaboratorsRef = useRef(false);
+  const broadcastUpdatedRef = useRef<(ownerId: string) => void>(() => {});
+
+  const handleRemoteWorkspaceUpdate = useCallback(
+    (remoteOwnerId: string) => {
+      if (
+        sandboxMode ||
+        !isSupabaseEnabled ||
+        !userId ||
+        isDirtyRef.current ||
+        debounceTimerRef.current !== null
+      ) {
+        return;
+      }
+
+      if (Date.now() - lastLocalFlushAtRef.current < 1500) {
+        return;
+      }
+
+      if (remotePullTimerRef.current !== null) {
+        window.clearTimeout(remotePullTimerRef.current);
+      }
+
+      const elapsedSinceLastPull = Date.now() - lastRemotePullAtRef.current;
+      const delayMs =
+        elapsedSinceLastPull < 2500
+          ? Math.max(320, 2500 - elapsedSinceLastPull)
+          : 320;
+
+      remotePullTimerRef.current = window.setTimeout(() => {
+        remotePullTimerRef.current = null;
+        if (
+          isDirtyRef.current ||
+          debounceTimerRef.current !== null ||
+          activeUserIdRef.current !== userId
+        ) {
+          return;
+        }
+        lastRemotePullAtRef.current = Date.now();
+
+        const currentSharedOwner = sharedOwnerIdRef.current;
+        const seq = syncRequestIdRef.current;
+
+        if (currentSharedOwner && currentSharedOwner === remoteOwnerId) {
+          if (!supabase) return;
+          void supabase.auth.getSession().then(async ({ data }) => {
+            const token = data.session?.access_token;
+            if (!token || syncRequestIdRef.current !== seq) return;
+            try {
+              const res = await fetch(
+                `/api/workspace/shared/${encodeURIComponent(currentSharedOwner)}`,
+                {
+                  method: "GET",
+                  headers: { Authorization: `Bearer ${token}` },
+                  cache: "no-store",
+                }
+              );
+              if (!res.ok || syncRequestIdRef.current !== seq) return;
+              const payload = (await res.json().catch(() => null)) as {
+                ok?: boolean;
+                state?: unknown;
+                updatedAt?: string | null;
+              } | null;
+              if (!payload?.ok || !payload.state) return;
+              if (
+                isDirtyRef.current ||
+                debounceTimerRef.current !== null ||
+                sharedOwnerIdRef.current !== currentSharedOwner
+              ) {
+                return;
+              }
+              const migrated = migrateState(payload.state);
+              lastPersistedSeqRef.current = userMutationSeqRef.current;
+              if (payload.updatedAt) {
+                lastCloudUpdatedAtRef.current = payload.updatedAt;
+                setLastSyncedAt(payload.updatedAt);
+              }
+              setState(migrated);
+              setSyncStatus("synced");
+            } catch {
+              // Ignore transient pull error
+            }
+          });
+          return;
+        }
+
+        if (!currentSharedOwner && remoteOwnerId === userId) {
+          void fetchCloudWorkspace(userId).then((cloud) => {
+            if (
+              syncRequestIdRef.current !== seq ||
+              activeUserIdRef.current !== userId ||
+              sharedOwnerIdRef.current !== null ||
+              isDirtyRef.current ||
+              debounceTimerRef.current !== null
+            ) {
+              return;
+            }
+            if (cloud.error || !cloud.state) return;
+            if (
+              cloud.updatedAt &&
+              lastCloudUpdatedAtRef.current &&
+              cloud.updatedAt <= lastCloudUpdatedAtRef.current
+            ) {
+              return;
+            }
+            lastPersistedSeqRef.current = userMutationSeqRef.current;
+            lastCloudUpdatedAtRef.current = cloud.updatedAt;
+            saveStateForKey(cloud.state, getUserStorageKey(userId));
+            setState(cloud.state);
+            setLastSyncedAt(cloud.updatedAt);
+            setSyncStatus("synced");
+          });
+        }
+      }, delayMs);
+    },
+    [sandboxMode, isSupabaseEnabled, userId]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (remotePullTimerRef.current !== null) {
+        window.clearTimeout(remotePullTimerRef.current);
+      }
+    };
+  }, []);
+
+  const authActorName = useMemo(() => {
+    return authDisplayName?.trim() || authEmail?.split("@")[0]?.trim() || null;
+  }, [authDisplayName, authEmail]);
+
+  const collaboration = useWorkspaceCollaboration({
+    sandboxMode,
+    isSupabaseEnabled,
+    userId,
+    profileName: state.profile.name,
+    authActorName,
+    activeModule: activeModuleState,
+    onRemoteWorkspaceUpdate: handleRemoteWorkspaceUpdate,
+  });
+
+  const {
+    resolvedActorName,
+    myShares,
+    sharedWithMe,
+    pendingInvitesForMe,
+    sharesLoaded,
+    refreshShares,
+    activeWorkspaceOwnerId,
+    switchWorkspace,
+    activeSharedWorkspace,
+    isViewingSharedWorkspace,
+    activeShareRole,
+    isReadOnly,
+    hasSharedSpaces,
+    hasCollaborators,
+    onlinePeers,
+    activityEntries,
+    actorDailyCounts,
+    activityActors,
+    isActivityLoading,
+    refreshActivity,
+    logActivity,
+    broadcastWorkspaceUpdated,
+  } = collaboration;
+
+  useEffect(() => {
+    sharedOwnerIdRef.current = activeSharedWorkspace?.ownerId ?? null;
+  }, [activeSharedWorkspace?.ownerId]);
+
+  useEffect(() => {
+    isReadOnlyRef.current = isReadOnly;
+  }, [isReadOnly]);
+
+  useEffect(() => {
+    hasCollaboratorsRef.current = hasCollaborators;
+  }, [hasCollaborators]);
+
+  useEffect(() => {
+    broadcastUpdatedRef.current = broadcastWorkspaceUpdated;
+  }, [broadcastWorkspaceUpdated]);
+
+  const sharedModulesSignature = activeSharedWorkspace
+    ? activeSharedWorkspace.allowedModules.join(",")
+    : "";
+
+  const targetHydrationKey = sandboxMode
+    ? "sandbox"
+    : isSupabaseEnabled
+      ? isAuthLoading
+        ? null
+        : !userId
+          ? "signed-out"
+          : activeSharedWorkspace
+            ? `shared:${activeSharedWorkspace.ownerId}:${activeSharedWorkspace.role}:${sharedModulesSignature}`
+            : userId
+      : "local";
 
   const openNotificationsModal = useCallback(
     (options?: { autoPrompt?: boolean }) => {
@@ -360,15 +615,6 @@ export function CreativeLifeProvider({
     setTutorialSeenVersion((v) => v + 1);
   }, [sandboxMode, userId]);
 
-  const userMutationSeqRef = useRef(0);
-  const lastPersistedSeqRef = useRef(0);
-  const isDirtyRef = useRef(false);
-  const debounceTimerRef = useRef<number | null>(null);
-  const latestStateRef = useRef<AppState>(state);
-  const lastCloudUpdatedAtRef = useRef<string | null>(null);
-  const activeUserIdRef = useRef<string | null>(userId);
-  const syncRequestIdRef = useRef(0);
-
   useEffect(() => {
     latestStateRef.current = state;
   }, [state]);
@@ -385,8 +631,13 @@ export function CreativeLifeProvider({
   }, []);
 
   const flushCloudSync = useCallback(
-    async (targetUserId: string, snapshot: AppState): Promise<boolean> => {
+    async (
+      targetUserId: string,
+      snapshot: AppState,
+      sharedOwnerId?: string | null
+    ): Promise<boolean> => {
       if (sandboxMode || !isSupabaseEnabled || !targetUserId) return false;
+      if (sharedOwnerId && isReadOnlyRef.current) return false;
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         isDirtyRef.current = true;
@@ -397,10 +648,77 @@ export function CreativeLifeProvider({
       const requestId = ++syncRequestIdRef.current;
       setSyncStatus("saving");
 
+      if (sharedOwnerId) {
+        if (!supabase) {
+          isDirtyRef.current = true;
+          setSyncStatus("offline");
+          return false;
+        }
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          if (
+            !session?.access_token ||
+            activeUserIdRef.current !== targetUserId ||
+            sharedOwnerIdRef.current !== sharedOwnerId ||
+            syncRequestIdRef.current !== requestId
+          ) {
+            return false;
+          }
+
+          const res = await fetch(
+            `/api/workspace/shared/${encodeURIComponent(sharedOwnerId)}`,
+            {
+              method: "PUT",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              body: JSON.stringify({ state: snapshot }),
+            }
+          );
+
+          if (
+            activeUserIdRef.current !== targetUserId ||
+            sharedOwnerIdRef.current !== sharedOwnerId ||
+            syncRequestIdRef.current !== requestId
+          ) {
+            return false;
+          }
+
+          const payload = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            updatedAt?: string | null;
+          } | null;
+
+          if (!res.ok || !payload?.ok) {
+            isDirtyRef.current = true;
+            setSyncStatus("offline");
+            return false;
+          }
+
+          isDirtyRef.current = false;
+          lastLocalFlushAtRef.current = Date.now();
+          if (payload.updatedAt) {
+            lastCloudUpdatedAtRef.current = payload.updatedAt;
+            setLastSyncedAt(payload.updatedAt);
+          }
+          setSyncStatus("synced");
+          broadcastUpdatedRef.current(sharedOwnerId);
+          return true;
+        } catch {
+          isDirtyRef.current = true;
+          setSyncStatus("offline");
+          return false;
+        }
+      }
+
       const result = await upsertCloudWorkspace(targetUserId, snapshot);
 
       if (
         activeUserIdRef.current !== targetUserId ||
+        sharedOwnerIdRef.current !== null ||
         syncRequestIdRef.current !== requestId
       ) {
         return false;
@@ -413,9 +731,13 @@ export function CreativeLifeProvider({
       }
 
       isDirtyRef.current = false;
+      lastLocalFlushAtRef.current = Date.now();
       lastCloudUpdatedAtRef.current = result.updatedAt;
       setLastSyncedAt(result.updatedAt);
       setSyncStatus("synced");
+      if (hasCollaboratorsRef.current) {
+        broadcastUpdatedRef.current(targetUserId);
+      }
       return true;
     },
     [isSupabaseEnabled, sandboxMode]
@@ -424,7 +746,11 @@ export function CreativeLifeProvider({
   const flushCloudWorkspaceNow = useCallback(async (): Promise<boolean> => {
     if (sandboxMode || !isSupabaseEnabled || !userId) return false;
     cancelPendingCloudSync();
-    return flushCloudSync(userId, latestStateRef.current);
+    return flushCloudSync(
+      userId,
+      latestStateRef.current,
+      sharedOwnerIdRef.current
+    );
   }, [
     sandboxMode,
     isSupabaseEnabled,
@@ -529,6 +855,7 @@ export function CreativeLifeProvider({
         setSyncStatus("synced");
         setLastSyncedAt(null);
         setActiveModuleState("overview");
+        setIsShareModalOpen(false);
         setIsSettingsOpen(false);
         setIsAccountModalOpen(false);
         setIsNotificationsModalOpen(false);
@@ -538,6 +865,84 @@ export function CreativeLifeProvider({
         setGoogleCalendarSyncEnabled(false);
         setHydratedKey(targetHydrationKey);
         return;
+      }
+
+      if (activeSharedWorkspace && isSupabaseEnabled && userId && supabase) {
+        const now = new Date();
+        try {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          if (cancelled) return;
+          const token = session?.access_token;
+          if (!token) {
+            setCurrentDate(now);
+            setTodayKey(toDateKey(now));
+            setState(createEmptyState(now));
+            setSyncStatus("offline");
+            setHydratedKey(targetHydrationKey);
+            return;
+          }
+
+          const res = await fetch(
+            `/api/workspace/shared/${encodeURIComponent(activeSharedWorkspace.ownerId)}`,
+            {
+              method: "GET",
+              headers: { Authorization: `Bearer ${token}` },
+              cache: "no-store",
+            }
+          );
+          if (cancelled) return;
+
+          if (!res.ok) {
+            if (res.status === 403 || res.status === 404) {
+              void refreshShares();
+            }
+            setCurrentDate(now);
+            setTodayKey(toDateKey(now));
+            setState(createEmptyState(now));
+            setSyncStatus("offline");
+            setHydratedKey(targetHydrationKey);
+            return;
+          }
+
+          const payload = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            state?: unknown;
+            updatedAt?: string | null;
+          } | null;
+          if (cancelled) return;
+
+          const resolvedShared = payload?.state
+            ? migrateState(payload.state)
+            : createEmptyState(now);
+
+          lastPersistedSeqRef.current = userMutationSeqRef.current;
+          isDirtyRef.current = false;
+          lastCloudUpdatedAtRef.current = payload?.updatedAt ?? null;
+          setCurrentDate(now);
+          setTodayKey(toDateKey(now));
+          setState(resolvedShared);
+          setActiveModuleState((prevMod) =>
+            activeSharedWorkspace.allowedModules.includes(
+              prevMod as (typeof activeSharedWorkspace.allowedModules)[number]
+            )
+              ? prevMod
+              : (activeSharedWorkspace.allowedModules[0] ?? "week")
+          );
+          setSyncStatus("synced");
+          setLastSyncedAt(payload?.updatedAt ?? null);
+          setHydratedKey(targetHydrationKey);
+          return;
+        } catch {
+          if (cancelled) return;
+          setCurrentDate(now);
+          setTodayKey(toDateKey(now));
+          setState(createEmptyState(now));
+          setSyncStatus("offline");
+          setHydratedKey(targetHydrationKey);
+          return;
+        }
       }
 
       if (targetHydrationKey === "local" || !isSupabaseEnabled || !userId) {
@@ -658,33 +1063,42 @@ export function CreativeLifeProvider({
     isSupabaseEnabled,
     userId,
     authDisplayName,
+    activeSharedWorkspace,
+    refreshShares,
     cancelPendingCloudSync,
   ]);
 
-  // Persist immediately to localStorage + 800ms debounced cloud upsert
+  // Persist immediately to localStorage (own space only) + debounced cloud upsert
   useEffect(() => {
     if (sandboxMode) return;
     if (!isHydrated || userMutationSeqRef.current <= lastPersistedSeqRef.current) {
       return;
     }
     if (isSupabaseEnabled && !userId) return;
+    if (isReadOnly) return;
 
     lastPersistedSeqRef.current = userMutationSeqRef.current;
 
-    const storageKey = userId
-      ? getUserStorageKey(userId)
-      : DEFAULT_STORAGE_KEY;
-    saveStateForKey(state, storageKey);
+    const sharedOwnerId = activeSharedWorkspace?.ownerId ?? null;
+
+    // Never overwrite personal localStorage with a collaborator's shared space
+    if (!sharedOwnerId) {
+      const storageKey = userId
+        ? getUserStorageKey(userId)
+        : DEFAULT_STORAGE_KEY;
+      saveStateForKey(state, storageKey);
+    }
 
     if (!isSupabaseEnabled || !userId) return;
 
     isDirtyRef.current = true;
     cancelPendingCloudSync();
 
+    const debounceMs = sharedOwnerId ? 600 : 800;
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null;
-      void flushCloudSync(userId, latestStateRef.current);
-    }, 800);
+      void flushCloudSync(userId, latestStateRef.current, sharedOwnerId);
+    }, debounceMs);
 
     return () => {
       cancelPendingCloudSync();
@@ -695,6 +1109,8 @@ export function CreativeLifeProvider({
     isHydrated,
     isSupabaseEnabled,
     userId,
+    isReadOnly,
+    activeSharedWorkspace?.ownerId,
     cancelPendingCloudSync,
     flushCloudSync,
   ]);
@@ -708,9 +1124,13 @@ export function CreativeLifeProvider({
     };
 
     const handleOnline = () => {
-      if (isDirtyRef.current) {
+      if (isDirtyRef.current && !isReadOnlyRef.current) {
         cancelPendingCloudSync();
-        void flushCloudSync(userId, latestStateRef.current);
+        void flushCloudSync(
+          userId,
+          latestStateRef.current,
+          sharedOwnerIdRef.current
+        );
       } else {
         setSyncStatus("synced");
       }
@@ -772,6 +1192,57 @@ export function CreativeLifeProvider({
       }
 
       const mutationSeq = syncRequestIdRef.current;
+      const currentSharedOwner = sharedOwnerIdRef.current;
+
+      if (currentSharedOwner) {
+        if (!supabase) return;
+        void supabase.auth.getSession().then(async ({ data }) => {
+          const token = data.session?.access_token;
+          if (!token || syncRequestIdRef.current !== mutationSeq) return;
+          try {
+            const res = await fetch(
+              `/api/workspace/shared/${encodeURIComponent(currentSharedOwner)}`,
+              {
+                method: "GET",
+                headers: { Authorization: `Bearer ${token}` },
+                cache: "no-store",
+              }
+            );
+            if (
+              !res.ok ||
+              syncRequestIdRef.current !== mutationSeq ||
+              sharedOwnerIdRef.current !== currentSharedOwner ||
+              isDirtyRef.current ||
+              debounceTimerRef.current !== null
+            ) {
+              return;
+            }
+            const payload = (await res.json().catch(() => null)) as {
+              ok?: boolean;
+              state?: unknown;
+              updatedAt?: string | null;
+            } | null;
+            if (!payload?.ok || !payload.state) return;
+            if (
+              payload.updatedAt &&
+              lastCloudUpdatedAtRef.current &&
+              payload.updatedAt <= lastCloudUpdatedAtRef.current
+            ) {
+              return;
+            }
+            lastPersistedSeqRef.current = userMutationSeqRef.current;
+            if (payload.updatedAt) {
+              lastCloudUpdatedAtRef.current = payload.updatedAt;
+              setLastSyncedAt(payload.updatedAt);
+            }
+            setState(migrateState(payload.state));
+            setSyncStatus("synced");
+          } catch {
+            setSyncStatus("offline");
+          }
+        });
+        return;
+      }
 
       void fetchCloudWorkspace(userId).then((cloud) => {
         if (
@@ -908,6 +1379,14 @@ export function CreativeLifeProvider({
         return {
           ok: false,
           error: "Conta na nuvem indisponível para sincronizar.",
+        };
+      }
+
+      if (sharedOwnerIdRef.current) {
+        return {
+          ok: false,
+          error:
+            "Sincronização do Google Agenda disponível apenas no seu espaço pessoal.",
         };
       }
 
@@ -1082,7 +1561,14 @@ export function CreativeLifeProvider({
       gcalAutoSyncTimerRef.current = null;
     }
 
-    if (sandboxMode || !isHydrated || !isSupabaseEnabled || !userId || !supabase) {
+    if (
+      sandboxMode ||
+      !isHydrated ||
+      !isSupabaseEnabled ||
+      !userId ||
+      !supabase ||
+      isViewingSharedWorkspace
+    ) {
       lastObservedGcalSignatureRef.current = null;
       lastObservedGcalUserRef.current = null;
       lastObservedGcalMutationSeqRef.current = userMutationSeqRef.current;
@@ -1134,6 +1620,7 @@ export function CreativeLifeProvider({
     isHydrated,
     isSupabaseEnabled,
     userId,
+    isViewingSharedWorkspace,
     gcalTasksSignature,
     googleCalendarSyncEnabled,
     runGoogleCalendarSync,
@@ -1150,6 +1637,7 @@ export function CreativeLifeProvider({
 
   const commitState = useCallback(
     (updater: (prev: AppState) => AppState) => {
+      if (isReadOnlyRef.current) return;
       syncRequestIdRef.current += 1;
       userMutationSeqRef.current += 1;
       markPendingCloudStatus();
@@ -1158,38 +1646,49 @@ export function CreativeLifeProvider({
     [markPendingCloudStatus]
   );
 
-  const activeModule = useMemo<ModuleId>(() => {
-    if (
-      activeModuleState === "overview" ||
-      state.profile.enabledModules.includes(activeModuleState)
-    ) {
-      return activeModuleState;
-    }
-    return "overview";
-  }, [activeModuleState, state.profile.enabledModules]);
+  const allowedModulesKey = activeSharedWorkspace
+    ? activeSharedWorkspace.allowedModules.join(",") || "week"
+    : ["overview", ...state.profile.enabledModules].join(",");
+
+  const activeModuleList = computeAllowedModules(allowedModulesKey);
+
+  const activeModule: ModuleId = activeModuleList.includes(activeModuleState)
+    ? activeModuleState
+    : (activeModuleList[0] ?? "overview");
 
   const setActiveModule = useCallback(
     (moduleId: ModuleId) => {
-      if (
-        moduleId === "overview" ||
-        state.profile.enabledModules.includes(moduleId)
-      ) {
+      const currentAllowed = computeAllowedModules(allowedModulesKey);
+      if (currentAllowed.includes(moduleId)) {
         setActiveModuleState(moduleId);
-      } else {
-        setActiveModuleState("overview");
+      } else if (currentAllowed[0]) {
+        setActiveModuleState(currentAllowed[0]);
       }
     },
-    [state.profile.enabledModules]
+    [allowedModulesKey]
   );
 
   const retryCloudSync = useCallback(async () => {
-    if (sandboxMode || !isSupabaseEnabled || !userId) return;
+    if (sandboxMode || !isSupabaseEnabled || !userId || isReadOnlyRef.current) {
+      return;
+    }
     cancelPendingCloudSync();
-    await flushCloudSync(userId, latestStateRef.current);
-  }, [sandboxMode, isSupabaseEnabled, userId, cancelPendingCloudSync, flushCloudSync]);
+    await flushCloudSync(
+      userId,
+      latestStateRef.current,
+      sharedOwnerIdRef.current
+    );
+  }, [
+    sandboxMode,
+    isSupabaseEnabled,
+    userId,
+    cancelPendingCloudSync,
+    flushCloudSync,
+  ]);
 
   const completeOnboarding = useCallback(
     (payload: OnboardingPayload) => {
+      if (isReadOnlyRef.current || sharedOwnerIdRef.current) return;
       const next = createInitialStateFromOnboarding(payload, new Date());
       syncRequestIdRef.current += 1;
       userMutationSeqRef.current += 1;
@@ -1278,6 +1777,16 @@ export function CreativeLifeProvider({
     [commitState]
   );
 
+  const authorStamp = useCallback(() => {
+    if (sandboxMode || !isSupabaseEnabled || !userId) {
+      return {};
+    }
+    return {
+      updatedByName: resolvedActorName,
+      updatedAt: new Date().toISOString(),
+    };
+  }, [sandboxMode, isSupabaseEnabled, userId, resolvedActorName]);
+
   // Tasks & Categories
   const addTask = useCallback(
     (input: {
@@ -1290,6 +1799,7 @@ export function CreativeLifeProvider({
       checklist?: TaskChecklistItem[];
       recurrence?: TaskRecurrence;
     }) => {
+      if (isReadOnlyRef.current) return;
       const trimmed = input.title.trim();
       if (!trimmed) return;
       const newTask: TaskItem = {
@@ -1305,6 +1815,7 @@ export function CreativeLifeProvider({
         checklist: input.checklist ?? [],
         recurrence: input.recurrence ?? { type: "none" },
         completedDates: [],
+        ...authorStamp(),
       };
       const hadZeroTasksBefore = latestStateRef.current.tasks.length === 0;
 
@@ -1312,6 +1823,12 @@ export function CreativeLifeProvider({
         ...prev,
         tasks: [newTask, ...prev.tasks],
       }));
+
+      logActivity({
+        module: "week",
+        action: "created",
+        entityTitle: trimmed,
+      });
 
       if (!sandboxMode && hadZeroTasksBefore && typeof window !== "undefined") {
         const firstTaskKey = `cl_first_task_tracked:${userId ?? "local"}`;
@@ -1327,24 +1844,52 @@ export function CreativeLifeProvider({
         }
       }
     },
-    [activeModuleState, commitState, sandboxMode, userId]
+    [
+      activeModuleState,
+      authorStamp,
+      commitState,
+      logActivity,
+      sandboxMode,
+      userId,
+    ]
   );
 
   const updateTask = useCallback(
     (taskId: string, patch: Partial<Omit<TaskItem, "id" | "createdAt">>) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.tasks.find((t) => t.id === taskId);
+      const stamp = authorStamp();
       commitState((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) =>
-          t.id === taskId ? { ...t, ...patch } : t
+          t.id === taskId ? { ...t, ...patch, ...stamp } : t
         ),
       }));
+      if (existing) {
+        logActivity({
+          module: "week",
+          action: "updated",
+          entityTitle: (patch.title ?? existing.title).trim() || "Tarefa",
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const toggleTask = useCallback(
     (taskId: string, dateKey?: string) => {
+      if (isReadOnlyRef.current) return;
       const targetKey = dateKey ?? todayKey;
+      const existing = latestStateRef.current.tasks.find((t) => t.id === taskId);
+      const stamp = authorStamp();
+      let becameCompleted = false;
+      if (existing) {
+        if (existing.recurrence && existing.recurrence.type !== "none") {
+          becameCompleted = !(existing.completedDates ?? []).includes(targetKey);
+        } else {
+          becameCompleted = !existing.completed;
+        }
+      }
       commitState((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) => {
@@ -1357,23 +1902,40 @@ export function CreativeLifeProvider({
               completedDates: exists
                 ? dates.filter((d) => d !== targetKey)
                 : [...dates, targetKey],
+              ...stamp,
             };
           }
-          return { ...t, completed: !t.completed };
+          return { ...t, completed: !t.completed, ...stamp };
         }),
       }));
+      if (existing) {
+        logActivity({
+          module: "week",
+          action: becameCompleted ? "completed" : "updated",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState, todayKey]
+    [authorStamp, commitState, logActivity, todayKey]
   );
 
   const deleteTask = useCallback(
     (taskId: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.tasks.find((t) => t.id === taskId);
       commitState((prev) => ({
         ...prev,
         tasks: prev.tasks.filter((t) => t.id !== taskId),
       }));
+      if (existing) {
+        logActivity({
+          module: "week",
+          action: "deleted",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const rolloverPendingTasksToTomorrow = useCallback(
@@ -1518,6 +2080,7 @@ export function CreativeLifeProvider({
   // Habits & Water (any habit can now be edited, hidden, or deleted freely)
   const addHabit = useCallback(
     (habit: Omit<HabitDefinition, "id">) => {
+      if (isReadOnlyRef.current) return;
       const created: HabitDefinition = {
         ...habit,
         id: createId("habit"),
@@ -1526,12 +2089,19 @@ export function CreativeLifeProvider({
         ...prev,
         habits: [...prev.habits, created],
       }));
+      logActivity({
+        module: "habits",
+        action: "created",
+        entityTitle: created.name,
+      });
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const updateHabit = useCallback(
     (id: string, patch: Partial<Omit<HabitDefinition, "id">>) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.habits.find((h) => h.id === id);
       commitState((prev) => {
         const targetHabit = prev.habits.find((h) => h.id === id);
         const nextHabits = prev.habits.map((h) =>
@@ -1552,12 +2122,20 @@ export function CreativeLifeProvider({
           },
         };
       });
+      if (existing) {
+        logActivity({
+          module: "habits",
+          action: "updated",
+          entityTitle: (patch.name ?? existing.name).trim() || "Hábito",
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const toggleHabitHidden = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
       commitState((prev) => ({
         ...prev,
         habits: prev.habits.map((h) =>
@@ -1570,16 +2148,29 @@ export function CreativeLifeProvider({
 
   const deleteHabit = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.habits.find((h) => h.id === id);
       commitState((prev) => ({
         ...prev,
         habits: prev.habits.filter((h) => h.id !== id),
       }));
+      if (existing) {
+        logActivity({
+          module: "habits",
+          action: "deleted",
+          entityTitle: existing.name,
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const toggleBooleanHabit = useCallback(
     (habitId: string, dateKey: string) => {
+      if (isReadOnlyRef.current) return;
+      const targetHabit = latestStateRef.current.habits.find(
+        (h) => h.id === habitId
+      );
       const prevVal =
         latestStateRef.current.habitLogs[dateKey]?.[habitId] ?? 0;
       const completing = prevVal < 1;
@@ -1600,15 +2191,24 @@ export function CreativeLifeProvider({
         };
       });
 
+      if (targetHabit) {
+        logActivity({
+          module: "habits",
+          action: completing ? "completed" : "updated",
+          entityTitle: targetHabit.name,
+        });
+      }
+
       if (!sandboxMode && completing) {
         trackEvent("habit_completed", { habit_kind: "boolean" });
       }
     },
-    [commitState, sandboxMode]
+    [commitState, logActivity, sandboxMode]
   );
 
   const setHabitValue = useCallback(
     (habitId: string, dateKey: string, value: number) => {
+      if (isReadOnlyRef.current) return;
       const safe = Math.max(0, Math.round(value));
       const targetHabit = latestStateRef.current.habits.find(
         (h) => h.id === habitId
@@ -1632,17 +2232,27 @@ export function CreativeLifeProvider({
         };
       });
 
+      if (targetHabit) {
+        logActivity({
+          module: "habits",
+          action: completing ? "completed" : "updated",
+          entityTitle: targetHabit.name,
+          coalesceKey: `habit:${habitId}:${dateKey}`,
+        });
+      }
+
       if (!sandboxMode && completing) {
         trackEvent("habit_completed", {
           habit_kind: targetHabit?.kind ?? "quantitative",
         });
       }
     },
-    [commitState, sandboxMode]
+    [commitState, logActivity, sandboxMode]
   );
 
   const addHabitValue = useCallback(
     (habitId: string, dateKey: string, delta: number) => {
+      if (isReadOnlyRef.current) return;
       const targetHabit = latestStateRef.current.habits.find(
         (h) => h.id === habitId
       );
@@ -1668,13 +2278,22 @@ export function CreativeLifeProvider({
         };
       });
 
+      if (targetHabit) {
+        logActivity({
+          module: "habits",
+          action: completing ? "completed" : "updated",
+          entityTitle: targetHabit.name,
+          coalesceKey: `habit:${habitId}:${dateKey}`,
+        });
+      }
+
       if (!sandboxMode && completing) {
         trackEvent("habit_completed", {
           habit_kind: targetHabit?.kind ?? "quantitative",
         });
       }
     },
-    [commitState, sandboxMode]
+    [commitState, logActivity, sandboxMode]
   );
 
   const activeWaterHabit = useMemo(() => {
@@ -1794,16 +2413,24 @@ export function CreativeLifeProvider({
 
   const addGoal = useCallback(
     (goal: Omit<Goal2027, "id" | "createdAt">) => {
+      if (isReadOnlyRef.current) return;
       const created: Goal2027 = {
         ...goal,
         id: createId("goal"),
         progress: Math.max(0, Math.min(100, Math.round(goal.progress))),
         createdAt: new Date().toISOString(),
+        ...authorStamp(),
       };
       commitState((prev) => ({
         ...prev,
         goals: [created, ...prev.goals],
       }));
+
+      logActivity({
+        module: "goals",
+        action: "created",
+        entityTitle: created.title,
+      });
 
       if (!sandboxMode) {
         trackEvent("goal_created", {
@@ -1812,11 +2439,21 @@ export function CreativeLifeProvider({
         });
       }
     },
-    [commitState, sandboxMode]
+    [authorStamp, commitState, logActivity, sandboxMode]
   );
 
   const updateGoal = useCallback(
     (id: string, patch: Partial<Omit<Goal2027, "id" | "createdAt">>) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.goals.find((g) => g.id === id);
+      const stamp = authorStamp();
+      const nextProgressEst =
+        patch.progress !== undefined
+          ? Math.max(0, Math.min(100, Math.round(patch.progress)))
+          : existing?.progress ?? 0;
+      const becameCompleted =
+        existing !== undefined && existing.progress < 100 && nextProgressEst >= 100;
+
       commitState((prev) => ({
         ...prev,
         goals: prev.goals.map((g) => {
@@ -1825,25 +2462,51 @@ export function CreativeLifeProvider({
             patch.progress !== undefined
               ? Math.max(0, Math.min(100, Math.round(patch.progress)))
               : g.progress;
-          return { ...g, ...patch, progress: nextProgress };
+          return { ...g, ...patch, progress: nextProgress, ...stamp };
         }),
       }));
+
+      if (existing) {
+        logActivity({
+          module: "goals",
+          action: becameCompleted ? "completed" : "updated",
+          entityTitle: (patch.title ?? existing.title).trim() || "Meta",
+          coalesceKey:
+            patch.progress !== undefined && !becameCompleted
+              ? `goal-progress:${id}`
+              : undefined,
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const deleteGoal = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.goals.find((g) => g.id === id);
       commitState((prev) => ({
         ...prev,
         goals: prev.goals.filter((g) => g.id !== id),
       }));
+      if (existing) {
+        logActivity({
+          module: "goals",
+          action: "deleted",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const toggleGoalMilestone = useCallback(
     (goalId: string, milestoneId: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.goals.find(
+        (g) => g.id === goalId
+      );
+      const stamp = authorStamp();
       commitState((prev) => ({
         ...prev,
         goals: prev.goals.map((g) => {
@@ -1863,16 +2526,26 @@ export function CreativeLifeProvider({
             ...g,
             milestones: nextMilestones,
             progress: nextProgress,
+            ...stamp,
           };
         }),
       }));
+      if (existing) {
+        const milestone = existing.milestones.find((m) => m.id === milestoneId);
+        logActivity({
+          module: "goals",
+          action: milestone && !milestone.completed ? "completed" : "updated",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   // Books & Quotes
   const addBook = useCallback(
     (book: Omit<BookItem, "id">) => {
+      if (isReadOnlyRef.current) return;
       const created: BookItem = {
         ...book,
         id: createId("book"),
@@ -1883,12 +2556,19 @@ export function CreativeLifeProvider({
         ...prev,
         books: [created, ...prev.books],
       }));
+      logActivity({
+        module: "reading",
+        action: "created",
+        entityTitle: created.title,
+      });
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const updateBook = useCallback(
     (id: string, patch: Partial<Omit<BookItem, "id">>) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.books.find((b) => b.id === id);
       commitState((prev) => ({
         ...prev,
         books: prev.books.map((b) => {
@@ -1913,22 +2593,45 @@ export function CreativeLifeProvider({
           };
         }),
       }));
+      if (existing) {
+        const total = Math.max(1, patch.totalPages ?? existing.totalPages);
+        const cur = patch.currentPage ?? existing.currentPage;
+        const finished =
+          existing.status !== "finished" &&
+          (patch.status === "finished" || cur >= total);
+        logActivity({
+          module: "reading",
+          action: finished ? "completed" : "updated",
+          entityTitle: (patch.title ?? existing.title).trim() || "Livro",
+          coalesceKey: !finished ? `book:${id}` : undefined,
+        });
+      }
     },
-    [commitState, todayKey]
+    [commitState, logActivity, todayKey]
   );
 
   const deleteBook = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.books.find((b) => b.id === id);
       commitState((prev) => ({
         ...prev,
         books: prev.books.filter((b) => b.id !== id),
       }));
+      if (existing) {
+        logActivity({
+          module: "reading",
+          action: "deleted",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const addQuote = useCallback(
     (quote: Omit<BookQuote, "id" | "createdAt">) => {
+      if (isReadOnlyRef.current) return;
       const created: BookQuote = {
         ...quote,
         id: createId("quote"),
@@ -1938,12 +2641,18 @@ export function CreativeLifeProvider({
         ...prev,
         quotes: [created, ...prev.quotes],
       }));
+      logActivity({
+        module: "reading",
+        action: "created",
+        entityTitle: quote.bookTitle || "Citação",
+      });
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   const deleteQuote = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
       commitState((prev) => ({
         ...prev,
         quotes: prev.quotes.filter((q) => q.id !== id),
@@ -1958,6 +2667,7 @@ export function CreativeLifeProvider({
       initial?: Partial<Omit<NoteItem, "id" | "createdAt" | "updatedAt">>
     ): NoteItem => {
       const nowIso = new Date().toISOString();
+      const stamp = authorStamp();
       const created: NoteItem = {
         id: createId("note"),
         title: initial?.title ?? "",
@@ -1968,32 +2678,59 @@ export function CreativeLifeProvider({
         checklist: initial?.checklist ?? [],
         createdAt: nowIso,
         updatedAt: nowIso,
+        updatedByName: stamp.updatedByName,
       };
+      if (isReadOnlyRef.current) return created;
       commitState((prev) => ({
         ...prev,
         notes: [created, ...prev.notes],
       }));
+      logActivity({
+        module: "notes",
+        action: "created",
+        entityTitle: created.title.trim() || "Nova nota",
+      });
       return created;
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const updateNote = useCallback(
     (id: string, patch: Partial<Omit<NoteItem, "id" | "createdAt">>) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.notes.find((n) => n.id === id);
+      const stamp = authorStamp();
       commitState((prev) => ({
         ...prev,
         notes: prev.notes.map((n) =>
           n.id === id
-            ? { ...n, ...patch, updatedAt: new Date().toISOString() }
+            ? {
+                ...n,
+                ...patch,
+                updatedAt: new Date().toISOString(),
+                ...(stamp.updatedByName
+                  ? { updatedByName: stamp.updatedByName }
+                  : {}),
+              }
             : n
         ),
       }));
+      if (existing) {
+        logActivity({
+          module: "notes",
+          action: "updated",
+          entityTitle:
+            (patch.title ?? existing.title).trim() || "Nota sem título",
+          coalesceKey: `note:${id}`,
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const togglePinNote = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
       commitState((prev) => ({
         ...prev,
         notes: prev.notes.map((n) =>
@@ -2006,12 +2743,21 @@ export function CreativeLifeProvider({
 
   const deleteNote = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.notes.find((n) => n.id === id);
       commitState((prev) => ({
         ...prev,
         notes: prev.notes.filter((n) => n.id !== id),
       }));
+      if (existing) {
+        logActivity({
+          module: "notes",
+          action: "deleted",
+          entityTitle: existing.title.trim() || "Nota",
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   // Content (Social Media Studio)
@@ -2021,42 +2767,73 @@ export function CreativeLifeProvider({
         platform?: SocialPlatform;
       }
     ) => {
+      if (isReadOnlyRef.current) return;
       const created: ContentItem = {
         ...item,
         platform: item.platform ?? "instagram",
         id: createId("content"),
         createdAt: new Date().toISOString(),
+        ...authorStamp(),
       };
       commitState((prev) => ({
         ...prev,
         contentItems: [created, ...prev.contentItems],
       }));
+      logActivity({
+        module: "content",
+        action: "created",
+        entityTitle: created.title,
+      });
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const updateContentItem = useCallback(
     (id: string, patch: Partial<Omit<ContentItem, "id" | "createdAt">>) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.contentItems.find(
+        (c) => c.id === id
+      );
+      const stamp = authorStamp();
       commitState((prev) => ({
         ...prev,
         contentItems: prev.contentItems.map((c) =>
-          c.id === id ? { ...c, ...patch } : c
+          c.id === id ? { ...c, ...patch, ...stamp } : c
         ),
       }));
+      if (existing) {
+        logActivity({
+          module: "content",
+          action: "updated",
+          entityTitle: (patch.title ?? existing.title).trim() || "Conteúdo",
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const moveContentStage = useCallback(
     (id: string, stage: ContentStage) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.contentItems.find(
+        (c) => c.id === id
+      );
+      const stamp = authorStamp();
       commitState((prev) => ({
         ...prev,
         contentItems: prev.contentItems.map((c) =>
-          c.id === id ? { ...c, stage } : c
+          c.id === id ? { ...c, stage, ...stamp } : c
         ),
       }));
+      if (existing && existing.stage !== stage) {
+        logActivity({
+          module: "content",
+          action: "moved",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const reorderContentItem = useCallback(
@@ -2065,12 +2842,21 @@ export function CreativeLifeProvider({
       targetStage: ContentStage,
       beforeItemId?: string | null
     ) => {
+      if (isReadOnlyRef.current) return;
+      const draggedExisting = latestStateRef.current.contentItems.find(
+        (c) => c.id === draggedId
+      );
+      const stamp = authorStamp();
       commitState((prev) => {
         const dragged = prev.contentItems.find((c) => c.id === draggedId);
         if (!dragged) return prev;
         if (beforeItemId && beforeItemId === draggedId) return prev;
 
-        const updatedItem: ContentItem = { ...dragged, stage: targetStage };
+        const updatedItem: ContentItem = {
+          ...dragged,
+          stage: targetStage,
+          ...stamp,
+        };
         const remaining = prev.contentItems.filter((c) => c.id !== draggedId);
 
         if (beforeItemId) {
@@ -2111,18 +2897,36 @@ export function CreativeLifeProvider({
           contentItems: [...remaining, updatedItem],
         };
       });
+      if (draggedExisting) {
+        logActivity({
+          module: "content",
+          action: "moved",
+          entityTitle: draggedExisting.title,
+        });
+      }
     },
-    [commitState]
+    [authorStamp, commitState, logActivity]
   );
 
   const deleteContentItem = useCallback(
     (id: string) => {
+      if (isReadOnlyRef.current) return;
+      const existing = latestStateRef.current.contentItems.find(
+        (c) => c.id === id
+      );
       commitState((prev) => ({
         ...prev,
         contentItems: prev.contentItems.filter((c) => c.id !== id),
       }));
+      if (existing) {
+        logActivity({
+          module: "content",
+          action: "deleted",
+          entityTitle: existing.title,
+        });
+      }
     },
-    [commitState]
+    [commitState, logActivity]
   );
 
   // Account & Sandbox actions
@@ -2145,10 +2949,12 @@ export function CreativeLifeProvider({
     async (
       imported: AppState
     ): Promise<{ ok: boolean; error?: string }> => {
-      if (sandboxMode) {
+      if (sandboxMode || sharedOwnerIdRef.current || isReadOnlyRef.current) {
         return {
           ok: false,
-          error: "Importação de backup indisponível no modo demonstração.",
+          error: sharedOwnerIdRef.current
+            ? "Volte ao Meu Espaço para importar um backup."
+            : "Importação de backup indisponível no modo demonstração.",
         };
       }
 
@@ -2201,6 +3007,7 @@ export function CreativeLifeProvider({
       resetSandbox();
       return;
     }
+    if (sharedOwnerIdRef.current || isReadOnlyRef.current) return;
     const now = new Date();
     const empty = createEmptyState(now);
     if (authDisplayName) {
@@ -2294,6 +3101,29 @@ export function CreativeLifeProvider({
       currentDate,
       activeModule,
       setActiveModule,
+      allowedModules: computeAllowedModules(allowedModulesKey),
+      currentActorName: resolvedActorName,
+      myShares,
+      sharedWithMe,
+      pendingInvitesForMe,
+      sharesLoaded,
+      refreshShares,
+      activeWorkspaceOwnerId,
+      switchWorkspace,
+      activeSharedWorkspace,
+      isViewingSharedWorkspace,
+      activeShareRole,
+      isReadOnly,
+      hasSharedSpaces,
+      hasCollaborators,
+      onlinePeers,
+      activityEntries,
+      actorDailyCounts,
+      activityActors,
+      isActivityLoading,
+      refreshActivity,
+      isShareModalOpen,
+      setIsShareModalOpen,
       isSettingsOpen,
       setIsSettingsOpen,
       isAccountModalOpen,
@@ -2377,6 +3207,28 @@ export function CreativeLifeProvider({
       currentDate,
       activeModule,
       setActiveModule,
+      allowedModulesKey,
+      resolvedActorName,
+      myShares,
+      sharedWithMe,
+      pendingInvitesForMe,
+      sharesLoaded,
+      refreshShares,
+      activeWorkspaceOwnerId,
+      switchWorkspace,
+      activeSharedWorkspace,
+      isViewingSharedWorkspace,
+      activeShareRole,
+      isReadOnly,
+      hasSharedSpaces,
+      hasCollaborators,
+      onlinePeers,
+      activityEntries,
+      actorDailyCounts,
+      activityActors,
+      isActivityLoading,
+      refreshActivity,
+      isShareModalOpen,
       isSettingsOpen,
       isAccountModalOpen,
       isNotificationsModalOpen,

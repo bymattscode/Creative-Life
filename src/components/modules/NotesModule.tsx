@@ -48,6 +48,8 @@ function getPreviewExcerpt(note: NoteItem): string {
 
 interface NoteSheetEditorProps {
   note: NoteItem;
+  isReadOnly: boolean;
+  hasCollaborators: boolean;
   onBackMobile: () => void;
   onUpdate: (patch: Partial<Omit<NoteItem, "id" | "createdAt">>) => void;
   onTogglePin: () => void;
@@ -56,6 +58,8 @@ interface NoteSheetEditorProps {
 
 function NoteSheetEditor({
   note,
+  isReadOnly,
+  hasCollaborators,
   onBackMobile,
   onUpdate,
   onTogglePin,
@@ -84,7 +88,24 @@ function NoteSheetEditor({
     el.innerHTML = initialHtmlRef.current;
   }, []);
 
+  // Sync incoming Realtime note updates into the open editor when not actively typing
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    const isActivelyFocused =
+      typeof document !== "undefined" && document.activeElement === el;
+    if (!isReadOnly && isActivelyFocused) return;
+    const nextHtml =
+      note.contentHtml !== undefined
+        ? sanitizeNoteHtml(note.contentHtml)
+        : markdownToInitialHtml(note.content);
+    if (el.innerHTML !== nextHtml) {
+      el.innerHTML = nextHtml;
+    }
+  }, [note.contentHtml, note.content, isReadOnly]);
+
   const syncFromEditor = (cleanDom = false) => {
+    if (isReadOnly) return;
     const el = editorRef.current;
     if (!el) return;
     let safeHtml = sanitizeNoteHtml(el.innerHTML);
@@ -182,44 +203,49 @@ function NoteSheetEditor({
       <div className="flex items-start justify-between gap-3">
         <input
           type="text"
+          readOnly={isReadOnly}
           value={note.title}
-          onChange={(e) => onUpdate({ title: e.target.value })}
+          onChange={(e) => {
+            if (!isReadOnly) onUpdate({ title: e.target.value });
+          }}
           placeholder="Sem título..."
           aria-label="Título da nota"
           className="flex-1 min-w-0 bg-transparent border-0 p-0 font-display text-2xl sm:text-[26px] font-semibold tracking-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:outline-none focus:ring-0 focus-visible:outline-none"
         />
 
-        <div className="flex items-center gap-1.5 shrink-0 pt-1">
-          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] select-none">
-            <Check className="h-3 w-3 text-[var(--accent-lime-text)]" />
-            <span>Salvo</span>
-          </span>
+        {!isReadOnly && (
+          <div className="flex items-center gap-1.5 shrink-0 pt-1">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] select-none">
+              <Check className="h-3 w-3 text-[var(--accent-lime-text)]" />
+              <span>Salvo</span>
+            </span>
 
-          <button
-            type="button"
-            onClick={onTogglePin}
-            aria-label={note.pinned ? "Desafixar nota" : "Fixar nota"}
-            aria-pressed={Boolean(note.pinned)}
-            title={note.pinned ? "Desafixar do topo" : "Fixar no topo"}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-              note.pinned
-                ? "bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]"
-                : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Pin className="h-4 w-4" />
-          </button>
+            <button
+              type="button"
+              onClick={onTogglePin}
+              aria-label={note.pinned ? "Desafixar nota" : "Fixar nota"}
+              aria-pressed={Boolean(note.pinned)}
+              title={note.pinned ? "Desafixar do topo" : "Fixar no topo"}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                note.pinned
+                  ? "bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Pin className="h-4 w-4" />
+            </button>
 
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label="Excluir nota atual"
-            title="Excluir nota"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Excluir nota atual"
+              title="Excluir nota"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Row 2: Subtle Inline Tags + Last Edited */}
@@ -231,71 +257,77 @@ function NoteSheetEditor({
               className="group/tag inline-flex items-center gap-1 rounded-full bg-black/[0.045] dark:bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
             >
               <span>#{tag}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdate({ tags: note.tags.filter((t) => t !== tag) })
-                }
-                aria-label={`Remover tag ${tag}`}
-                className="opacity-50 group-hover/tag:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-2.5 w-2.5" />
-              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({ tags: note.tags.filter((t) => t !== tag) })
+                  }
+                  aria-label={`Remover tag ${tag}`}
+                  className="opacity-50 group-hover/tag:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              )}
             </span>
           ))}
 
-          {addingTag ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleCommitTag();
-              }}
-              className="inline-flex items-center"
-            >
-              <input
-                ref={tagInputRef}
-                type="text"
-                autoFocus
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                onBlur={handleCommitTag}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setTagDraft("");
-                    setAddingTag(false);
-                  }
+          {!isReadOnly &&
+            (addingTag ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleCommitTag();
                 }}
-                placeholder="Nome da tag..."
-                aria-label="Nova tag"
-                className="w-28 bg-transparent border-b border-[var(--border-strong)] px-1 py-0.5 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus-visible:outline-none"
-              />
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAddingTag(true)}
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              <Plus className="h-3 w-3" />
-              <span>Tag</span>
-            </button>
-          )}
+                className="inline-flex items-center"
+              >
+                <input
+                  ref={tagInputRef}
+                  type="text"
+                  autoFocus
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  onBlur={handleCommitTag}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setTagDraft("");
+                      setAddingTag(false);
+                    }
+                  }}
+                  placeholder="Nome da tag..."
+                  aria-label="Nova tag"
+                  className="w-28 bg-transparent border-b border-[var(--border-strong)] px-1 py-0.5 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus-visible:outline-none"
+                />
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAddingTag(true)}
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Tag</span>
+              </button>
+            ))}
         </div>
 
-        {updatedLabel && (
-          <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-            Editada em {updatedLabel}
+        {(updatedLabel || (hasCollaborators && note.updatedByName)) && (
+          <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+            {hasCollaborators && note.updatedByName
+              ? `Editado por ${note.updatedByName}${updatedLabel ? ` · ${updatedLabel}` : ""}`
+              : `Editada em ${updatedLabel}`}
           </span>
         )}
       </div>
 
-      {/* Row 3: Minimalist Hairline Formatting Toolbar (Zero Outer Box) */}
-      <div
-        role="toolbar"
-        aria-label="Formatação da nota"
-        className="mt-4 py-1.5 border-y border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center gap-0.5"
-      >
+      {/* Row 3: Minimalist Hairline Formatting Toolbar (hidden in Read-Only) */}
+      {!isReadOnly ? (
+        <div
+          role="toolbar"
+          aria-label="Formatação da nota"
+          className="mt-4 py-1.5 border-y border-black/[0.06] dark:border-white/[0.06] flex flex-wrap items-center gap-0.5"
+        >
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
@@ -370,25 +402,31 @@ function NoteSheetEditor({
         >
           <Quote className="h-4 w-4" />
         </button>
-      </div>
+        </div>
+      ) : (
+        <div className="mt-4 border-t border-black/[0.06] dark:border-white/[0.06]" />
+      )}
 
       {/* Row 4: Open Borderless WYSIWYG Writing Surface */}
       <div
         ref={editorRef}
-        contentEditable
+        contentEditable={!isReadOnly}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-readonly={isReadOnly}
         aria-label="Conteúdo da nota"
-        data-placeholder="Comece a escrever suas ideias..."
+        data-placeholder={
+          isReadOnly ? "Nota em branco." : "Comece a escrever suas ideias..."
+        }
         onInput={() => syncFromEditor(false)}
         onBlur={() => syncFromEditor(true)}
-        onPaste={handlePaste}
+        onPaste={isReadOnly ? undefined : handlePaste}
         className="note-sheet flex-1 min-h-[240px] py-5"
       />
 
       {/* Row 5: Seamless Borderless Inline Checklist Zone (Zero Outer Box) */}
-      {(checklistVisible || note.checklist.length > 0) && (
+      {((checklistVisible && !isReadOnly) || note.checklist.length > 0) && (
         <div className="pt-4 border-t border-black/[0.06] dark:border-white/[0.06] space-y-1.5">
           {note.checklist.length > 0 && (
             <div className="flex items-center justify-between pb-1">
@@ -409,6 +447,7 @@ function NoteSheetEditor({
             >
               <button
                 type="button"
+                disabled={isReadOnly}
                 onClick={() =>
                   onUpdate({
                     checklist: note.checklist.map((c) =>
@@ -417,7 +456,11 @@ function NoteSheetEditor({
                   })
                 }
                 aria-label={`Alternar item ${item.text}`}
-                className="flex h-6 w-6 -ml-1 shrink-0 items-center justify-center rounded-md hover:bg-[var(--surface-hover)] cursor-pointer"
+                className={`flex h-6 w-6 -ml-1 shrink-0 items-center justify-center rounded-md ${
+                  isReadOnly
+                    ? "cursor-default opacity-80"
+                    : "hover:bg-[var(--surface-hover)] cursor-pointer"
+                }`}
               >
                 <span
                   className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${
@@ -432,14 +475,16 @@ function NoteSheetEditor({
 
               <input
                 type="text"
+                readOnly={isReadOnly}
                 value={item.text}
-                onChange={(e) =>
+                onChange={(e) => {
+                  if (isReadOnly) return;
                   onUpdate({
                     checklist: note.checklist.map((c) =>
                       c.id === item.id ? { ...c, text: e.target.value } : c
                     ),
-                  })
-                }
+                  });
+                }}
                 aria-label="Editar texto do item do checklist"
                 className={`flex-1 min-w-0 bg-transparent border-0 rounded px-1 -mx-1 py-0.5 text-sm outline-none focus-visible:outline-none focus-visible:bg-[var(--surface-hover)] transition-colors ${
                   item.checked
@@ -448,46 +493,50 @@ function NoteSheetEditor({
                 }`}
               />
 
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdate({
-                    checklist: note.checklist.filter((c) => c.id !== item.id),
-                  })
-                }
-                aria-label={`Remover item ${item.text}`}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-60 sm:opacity-0 sm:group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-opacity cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({
+                      checklist: note.checklist.filter((c) => c.id !== item.id),
+                    })
+                  }
+                  aria-label={`Remover item ${item.text}`}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] opacity-60 sm:opacity-0 sm:group-hover/item:opacity-100 focus-visible:opacity-100 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-opacity cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           ))}
 
-          <form
-            onSubmit={handleAddChecklistItem}
-            className="flex items-center gap-2.5 pt-1"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-dashed border-[var(--border-strong)] text-[var(--text-muted)]">
-              <Plus className="h-2.5 w-2.5" />
-            </span>
-            <input
-              ref={checklistInputRef}
-              type="text"
-              value={checklistDraft}
-              onChange={(e) => setChecklistDraft(e.target.value)}
-              placeholder="Adicionar item ao checklist (Enter)..."
-              aria-label="Novo item do checklist"
-              className="flex-1 min-w-0 bg-transparent border-0 py-1 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus-visible:outline-none"
-            />
-            {checklistDraft.trim() && (
-              <button
-                type="submit"
-                className="rounded-lg bg-[var(--surface-hover)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer shrink-0"
-              >
-                Adicionar
-              </button>
-            )}
-          </form>
+          {!isReadOnly && (
+            <form
+              onSubmit={handleAddChecklistItem}
+              className="flex items-center gap-2.5 pt-1"
+            >
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-dashed border-[var(--border-strong)] text-[var(--text-muted)]">
+                <Plus className="h-2.5 w-2.5" />
+              </span>
+              <input
+                ref={checklistInputRef}
+                type="text"
+                value={checklistDraft}
+                onChange={(e) => setChecklistDraft(e.target.value)}
+                placeholder="Adicionar item ao checklist (Enter)..."
+                aria-label="Novo item do checklist"
+                className="flex-1 min-w-0 bg-transparent border-0 py-1 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus-visible:outline-none"
+              />
+              {checklistDraft.trim() && (
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[var(--surface-hover)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer shrink-0"
+                >
+                  Adicionar
+                </button>
+              )}
+            </form>
+          )}
         </div>
       )}
     </div>
@@ -495,8 +544,15 @@ function NoteSheetEditor({
 }
 
 export function NotesModule() {
-  const { state, addNote, updateNote, togglePinNote, deleteNote } =
-    useCreativeLife();
+  const {
+    state,
+    hasCollaborators,
+    isReadOnly,
+    addNote,
+    updateNote,
+    togglePinNote,
+    deleteNote,
+  } = useCreativeLife();
 
   const [noteSearch, setNoteSearch] = useState("");
   const [selectedTag, setSelectedTag] = useState<string>("all");
@@ -571,14 +627,16 @@ export function NotesModule() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCreateNote}
-          className="inline-flex items-center self-start sm:self-auto gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shrink-0"
-        >
-          <Plus className="h-4 w-4 stroke-[2.5]" />
-          <span>Nova nota</span>
-        </button>
+        {!isReadOnly && (
+          <button
+            type="button"
+            onClick={handleCreateNote}
+            className="inline-flex items-center self-start sm:self-auto gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shrink-0"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            <span>Nova nota</span>
+          </button>
+        )}
       </section>
 
       {/* Equal-Height 2-Column Workspace */}
@@ -696,6 +754,11 @@ export function NotesModule() {
                             ))}
                           </div>
                         )}
+                        {hasCollaborators && note.updatedByName && (
+                          <p className="mt-1.5 truncate text-[10px] text-[var(--text-secondary)]">
+                            Editado por {note.updatedByName}
+                          </p>
+                        )}
                       </button>
                     );
                   })}
@@ -726,6 +789,8 @@ export function NotesModule() {
             <NoteSheetEditor
               key={activeNote.id}
               note={activeNote}
+              isReadOnly={isReadOnly}
+              hasCollaborators={hasCollaborators}
               onBackMobile={() => setMobileShowEditor(false)}
               onUpdate={(patch) => updateNote(activeNote.id, patch)}
               onTogglePin={() => togglePinNote(activeNote.id)}

@@ -71,6 +71,8 @@ export interface TaskItem {
   recurrence?: TaskRecurrence;
   completedDates?: string[]; // Per-date completions for recurring tasks
   googleEventId?: string;
+  updatedByName?: string;
+  updatedAt?: string;
 }
 
 export interface RoutineBlock {
@@ -152,6 +154,8 @@ export interface Goal2027 {
   horizon?: GoalHorizon;
   milestones: GoalMilestone[];
   createdAt: string;
+  updatedByName?: string;
+  updatedAt?: string;
 }
 
 export type BookStatus = "reading" | "finished";
@@ -193,6 +197,7 @@ export interface NoteItem {
   checklist: NoteChecklistItem[];
   createdAt: string;
   updatedAt: string;
+  updatedByName?: string;
 }
 
 export type SocialPlatform =
@@ -240,6 +245,8 @@ export interface ContentItem {
   script: string;
   checklist: ContentChecklistItem[];
   createdAt: string;
+  updatedByName?: string;
+  updatedAt?: string;
 }
 
 export interface AppState {

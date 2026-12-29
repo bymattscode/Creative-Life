@@ -625,6 +625,8 @@ export function WeekModule() {
     state,
     todayKey,
     currentDate,
+    hasCollaborators,
+    isReadOnly,
     addTask,
     updateTask,
     toggleTask,
@@ -828,6 +830,7 @@ export function WeekModule() {
     (taskModalState.mode === "create" || Boolean(editingTask));
 
   const openCreateTaskModal = (dateKey?: string) => {
+    if (isReadOnly) return;
     setTaskModalState({
       mode: "create",
       initialDateKey: dateKey ?? (view === "month" ? selectedMonthDay : todayKey),
@@ -835,11 +838,13 @@ export function WeekModule() {
   };
 
   const openEditTaskModal = (taskId: string) => {
+    if (isReadOnly) return;
     setTaskModalState({ mode: "edit", taskId });
   };
 
   const handleAddInboxTask = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     const clean = inboxTitle.trim();
     if (!clean) return;
     addTask({
@@ -901,23 +906,27 @@ export function WeekModule() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => openCreateTaskModal()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-            <span>Nova tarefa</span>
-          </button>
+          {!isReadOnly && (
+            <>
+              <button
+                type="button"
+                onClick={() => openCreateTaskModal()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                <span>Nova tarefa</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setTagsModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-xl px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-purple-border)] cursor-pointer"
-          >
-            <Tag className="h-3.5 w-3.5 text-[var(--accent-purple-text)]" />
-            <span>Etiquetas</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setTagsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-xl px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-purple-border)] cursor-pointer"
+              >
+                <Tag className="h-3.5 w-3.5 text-[var(--accent-purple-text)]" />
+                <span>Etiquetas</span>
+              </button>
+            </>
+          )}
 
           <div
             role="tablist"
@@ -1023,8 +1032,9 @@ export function WeekModule() {
                       Lista do dia
                     </h2>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      Clique em uma tarefa para abrir descrição, checklist e
-                      recorrência.
+                      {isReadOnly
+                        ? "Visualizando as tarefas agendadas para hoje em Modo Leitura."
+                        : "Clique em uma tarefa para abrir descrição, checklist e recorrência."}
                     </p>
                   </div>
                   <span className="text-xs text-[var(--text-secondary)] tabular-nums">
@@ -1083,13 +1093,18 @@ export function WeekModule() {
                         >
                           <button
                             type="button"
+                            disabled={isReadOnly}
                             onClick={() => toggleTask(task.id, todayKey)}
                             aria-label={
                               done
                                 ? `Desmarcar tarefa ${task.title}`
                                 : `Concluir tarefa ${task.title}`
                             }
-                            className="flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--surface-hover)] cursor-pointer"
+                            className={`flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-lg ${
+                              isReadOnly
+                                ? "cursor-default opacity-80"
+                                : "hover:bg-[var(--surface-hover)] cursor-pointer"
+                            }`}
                           >
                             <span
                               className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
@@ -1106,14 +1121,17 @@ export function WeekModule() {
 
                           <button
                             type="button"
+                            disabled={isReadOnly}
                             onClick={() => openEditTaskModal(task.id)}
-                            className="flex-1 min-w-0 py-1 text-left cursor-pointer"
+                            className={`flex-1 min-w-0 py-1 text-left ${
+                              isReadOnly ? "cursor-default" : "cursor-pointer"
+                            }`}
                           >
                             <p
                               className={`text-sm truncate ${
                                 done
                                   ? "line-through text-[var(--text-secondary)]"
-                                  : "font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-lime-text)] transition-colors"
+                                  : `font-medium text-[var(--text-primary)] ${!isReadOnly ? "group-hover:text-[var(--accent-lime-text)] transition-colors" : ""}`
                               }`}
                             >
                               {task.title}
@@ -1122,7 +1140,9 @@ export function WeekModule() {
                               isRecurring ||
                               (!isRecurring &&
                                 task.startDate &&
-                                task.startDate !== task.dateKey)) && (
+                                task.startDate !== task.dateKey) ||
+                              (hasCollaborators &&
+                                Boolean(task.updatedByName))) && (
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)] tabular-nums">
                                 {checkTotal > 0 && (
                                   <span className="inline-flex items-center gap-1">
@@ -1144,6 +1164,11 @@ export function WeekModule() {
                                       {formatShortPtBrDate(task.dateKey)}
                                     </span>
                                   )}
+                                {hasCollaborators && task.updatedByName && (
+                                  <span className="text-[10px] text-[var(--text-secondary)]">
+                                    Editado por {task.updatedByName}
+                                  </span>
+                                )}
                               </div>
                             )}
                           </button>
@@ -1163,14 +1188,16 @@ export function WeekModule() {
                               />
                               {catMeta.name}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => deleteTask(task.id)}
-                              aria-label={`Excluir tarefa ${task.title}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 transition-all cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {!isReadOnly && (
+                              <button
+                                type="button"
+                                onClick={() => deleteTask(task.id)}
+                                aria-label={`Excluir tarefa ${task.title}`}
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 transition-all cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         </motion.div>
                       );
@@ -1268,8 +1295,13 @@ export function WeekModule() {
                           <button
                             key={`${task.id}-${dateKey}`}
                             type="button"
+                            disabled={isReadOnly}
                             onClick={() => openEditTaskModal(task.id)}
-                            className="w-full text-left rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] p-3.5 transition-colors cursor-pointer"
+                            className={`w-full text-left rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 transition-colors ${
+                              isReadOnly
+                                ? "cursor-default"
+                                : "hover:border-[var(--border-strong)] cursor-pointer"
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 text-xs tabular-nums min-w-0">
@@ -1424,11 +1456,16 @@ export function WeekModule() {
                                 <div className="flex items-start gap-1 min-w-0">
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() =>
                                       toggleTask(task.id, day.dateKey)
                                     }
                                     aria-label={`Alternar ${task.title}`}
-                                    className="flex h-6 w-6 -ml-1 -mt-0.5 shrink-0 items-center justify-center rounded-md hover:bg-[var(--surface-hover)] cursor-pointer"
+                                    className={`flex h-6 w-6 -ml-1 -mt-0.5 shrink-0 items-center justify-center rounded-md ${
+                                      isReadOnly
+                                        ? "cursor-default opacity-80"
+                                        : "hover:bg-[var(--surface-hover)] cursor-pointer"
+                                    }`}
                                   >
                                     <span
                                       className={`flex h-4 w-4 items-center justify-center rounded border ${
@@ -1444,8 +1481,13 @@ export function WeekModule() {
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={isReadOnly}
                                     onClick={() => openEditTaskModal(task.id)}
-                                    className="min-w-0 flex-1 text-left cursor-pointer"
+                                    className={`min-w-0 flex-1 text-left ${
+                                      isReadOnly
+                                        ? "cursor-default"
+                                        : "cursor-pointer"
+                                    }`}
                                   >
                                     <p
                                       className={`text-xs font-medium leading-snug line-clamp-2 break-words ${
@@ -1479,6 +1521,11 @@ export function WeekModule() {
                                     <Repeat className="h-3 w-3 shrink-0 text-[var(--accent-purple-text)]" />
                                   )}
                                 </div>
+                                {hasCollaborators && task.updatedByName && (
+                                  <p className="mt-1 truncate pl-0.5 text-[10px] text-[var(--text-secondary)]">
+                                    Editado por {task.updatedByName}
+                                  </p>
+                                )}
                               </div>
                             );
                           })
@@ -1487,16 +1534,18 @@ export function WeekModule() {
                     </div>
 
                     {/* Column Footer: "+ Adicionar" opens unified Nova tarefa modal pre-filled with day.dateKey */}
-                    <div className="mt-3 pt-2 border-t border-[var(--border-glass)] min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => openCreateTaskModal(day.dateKey)}
-                        className="w-full min-w-0 inline-flex items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--border-glass)] px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Adicionar</span>
-                      </button>
-                    </div>
+                    {!isReadOnly && (
+                      <div className="mt-3 pt-2 border-t border-[var(--border-glass)] min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => openCreateTaskModal(day.dateKey)}
+                          className="w-full min-w-0 inline-flex items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--border-glass)] px-2 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">Adicionar</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1533,36 +1582,38 @@ export function WeekModule() {
               </div>
 
               {/* Backlog Quick-add aligned on a single desktop row */}
-              <form
-                onSubmit={handleAddInboxTask}
-                className="mt-5 flex flex-col sm:flex-row sm:items-center gap-2.5"
-              >
-                <input
-                  type="text"
-                  value={inboxTitle}
-                  onChange={(e) => setInboxTitle(e.target.value)}
-                  placeholder="Adicionar tarefa ao backlog..."
-                  aria-label="Adicionar tarefa ao backlog"
-                  className="cl-input flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-sm"
-                />
-                <div className="flex items-center gap-2 shrink-0">
-                  <GlassSelect
-                    value={resolvedInboxCategory}
-                    onChange={setInboxCategory}
-                    ariaLabel="Categoria da tarefa no backlog"
-                    size="sm"
-                    className="flex-1 sm:w-40"
-                    options={categorySelectOptions}
+              {!isReadOnly && (
+                <form
+                  onSubmit={handleAddInboxTask}
+                  className="mt-5 flex flex-col sm:flex-row sm:items-center gap-2.5"
+                >
+                  <input
+                    type="text"
+                    value={inboxTitle}
+                    onChange={(e) => setInboxTitle(e.target.value)}
+                    placeholder="Adicionar tarefa ao backlog..."
+                    aria-label="Adicionar tarefa ao backlog"
+                    className="cl-input flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-sm"
                   />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] px-4 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow hover:opacity-95 cursor-pointer shrink-0"
-                  >
-                    <Plus className="h-4 w-4 stroke-[2.5]" />
-                    <span>Adicionar</span>
-                  </button>
-                </div>
-              </form>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <GlassSelect
+                      value={resolvedInboxCategory}
+                      onChange={setInboxCategory}
+                      ariaLabel="Categoria da tarefa no backlog"
+                      size="sm"
+                      className="flex-1 sm:w-40"
+                      options={categorySelectOptions}
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] px-4 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow hover:opacity-95 cursor-pointer shrink-0"
+                    >
+                      <Plus className="h-4 w-4 stroke-[2.5]" />
+                      <span>Adicionar</span>
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {/* Backlog Task List (compact empty state) */}
               {inboxTasks.length === 0 ? (
@@ -1598,9 +1649,14 @@ export function WeekModule() {
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <button
                             type="button"
+                            disabled={isReadOnly}
                             onClick={() => toggleTask(task.id, todayKey)}
                             aria-label={`Alternar tarefa ${task.title}`}
-                            className="flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--surface-hover)] cursor-pointer"
+                            className={`flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-lg ${
+                              isReadOnly
+                                ? "cursor-default opacity-80"
+                                : "hover:bg-[var(--surface-hover)] cursor-pointer"
+                            }`}
                           >
                             <span
                               className={`flex h-5 w-5 items-center justify-center rounded-md border ${
@@ -1617,18 +1673,26 @@ export function WeekModule() {
 
                           <button
                             type="button"
+                            disabled={isReadOnly}
                             onClick={() => openEditTaskModal(task.id)}
-                            className="min-w-0 flex-1 py-1 text-left cursor-pointer"
+                            className={`min-w-0 flex-1 py-1 text-left ${
+                              isReadOnly ? "cursor-default" : "cursor-pointer"
+                            }`}
                           >
                             <p
                               className={`text-sm truncate ${
                                 task.completed
                                   ? "line-through text-[var(--text-secondary)]"
-                                  : "font-medium text-[var(--text-primary)] hover:text-[var(--accent-lime-text)] transition-colors"
+                                  : `font-medium text-[var(--text-primary)] ${!isReadOnly ? "hover:text-[var(--accent-lime-text)] transition-colors" : ""}`
                               }`}
                             >
                               {task.title}
                             </p>
+                            {hasCollaborators && task.updatedByName && (
+                              <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                                Editado por {task.updatedByName}
+                              </p>
+                            )}
                           </button>
 
                           <span
@@ -1641,45 +1705,47 @@ export function WeekModule() {
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateTask(task.id, {
-                                dateKey: todayKey,
-                                startDate: todayKey,
-                              })
-                            }
-                            className="rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-3 py-1.5 font-display text-[11px] font-bold text-[var(--text-primary)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
-                          >
-                            Hoje
-                          </button>
+                        {!isReadOnly && (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateTask(task.id, {
+                                  dateKey: todayKey,
+                                  startDate: todayKey,
+                                })
+                              }
+                              className="rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-3 py-1.5 font-display text-[11px] font-bold text-[var(--text-primary)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
+                            >
+                              Hoje
+                            </button>
 
-                          <GlassSelect
-                            value=""
-                            onChange={(targetKey) => {
-                              if (!targetKey) return;
-                              updateTask(task.id, {
-                                dateKey: targetKey,
-                                startDate: targetKey,
-                              });
-                            }}
-                            placeholder="Escolher dia"
-                            ariaLabel={`Mover ${task.title} para um dia da semana`}
-                            size="sm"
-                            className="w-32"
-                            options={weekDayMoveOptions}
-                          />
+                            <GlassSelect
+                              value=""
+                              onChange={(targetKey) => {
+                                if (!targetKey) return;
+                                updateTask(task.id, {
+                                  dateKey: targetKey,
+                                  startDate: targetKey,
+                                });
+                              }}
+                              placeholder="Escolher dia"
+                              ariaLabel={`Mover ${task.title} para um dia da semana`}
+                              size="sm"
+                              className="w-32"
+                              options={weekDayMoveOptions}
+                            />
 
-                          <button
-                            type="button"
-                            onClick={() => deleteTask(task.id)}
-                            aria-label={`Excluir tarefa ${task.title}`}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => deleteTask(task.id)}
+                              aria-label={`Excluir tarefa ${task.title}`}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1841,14 +1907,16 @@ export function WeekModule() {
 
               <div className="my-4 border-t border-black/[0.06] dark:border-white/[0.06]" />
 
-              <button
-                type="button"
-                onClick={() => openCreateTaskModal(selectedMonthDay)}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-3.5 py-2.5 font-display text-xs font-bold text-[var(--text-primary)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                <span>Nova tarefa neste dia</span>
-              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={() => openCreateTaskModal(selectedMonthDay)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-3.5 py-2.5 font-display text-xs font-bold text-[var(--text-primary)] hover:bg-[#B8FF00] hover:text-[#09090B] transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                  <span>Nova tarefa neste dia</span>
+                </button>
+              )}
 
               {selectedDayTasks.length === 0 ? (
                 <div className="mt-5 rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-6 text-center">
@@ -1879,9 +1947,14 @@ export function WeekModule() {
                       >
                         <button
                           type="button"
+                          disabled={isReadOnly}
                           onClick={() => toggleTask(task.id, selectedMonthDay)}
                           aria-label={`Alternar ${task.title}`}
-                          className="flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--surface-hover)] cursor-pointer"
+                          className={`flex h-9 w-9 -ml-1.5 shrink-0 items-center justify-center rounded-lg ${
+                            isReadOnly
+                              ? "cursor-default opacity-80"
+                              : "hover:bg-[var(--surface-hover)] cursor-pointer"
+                          }`}
                         >
                           <span
                             className={`flex h-4 w-4 items-center justify-center rounded border ${
@@ -1895,8 +1968,11 @@ export function WeekModule() {
                         </button>
                         <button
                           type="button"
+                          disabled={isReadOnly}
                           onClick={() => openEditTaskModal(task.id)}
-                          className="min-w-0 flex-1 text-left cursor-pointer"
+                          className={`min-w-0 flex-1 text-left ${
+                            isReadOnly ? "cursor-default" : "cursor-pointer"
+                          }`}
                         >
                           <p
                             className={`text-xs font-medium truncate ${
@@ -1907,13 +1983,18 @@ export function WeekModule() {
                           >
                             {task.title}
                           </p>
-                          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-[var(--text-secondary)]">
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--text-secondary)]">
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${catMeta.dot}`}
                             />
                             <span>{catMeta.name}</span>
                             {task.time && (
                               <span className="tabular-nums">{task.time}</span>
+                            )}
+                            {hasCollaborators && task.updatedByName && (
+                              <span className="text-[var(--text-secondary)]">
+                                · Editado por {task.updatedByName}
+                              </span>
                             )}
                           </div>
                         </button>

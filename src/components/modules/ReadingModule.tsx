@@ -229,6 +229,7 @@ export function ReadingModule() {
     state,
     todayKey,
     currentDate,
+    isReadOnly,
     updateProfile,
     addBook,
     updateBook,
@@ -365,17 +366,19 @@ export function ReadingModule() {
             <span>Calculadora de Ritmo</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingBook(null);
-              setBookModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>Novo livro</span>
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingBook(null);
+                setBookModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              <span>Novo livro</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -386,33 +389,35 @@ export function ReadingModule() {
             <BookOpen className="h-3.5 w-3.5" />
             Meta anual de leitura
           </span>
-          <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-1.5 py-0.5">
-            <button
-              type="button"
-              onClick={() =>
-                updateProfile({
-                  yearlyBooksGoal: Math.max(1, yearlyGoal - 1),
-                })
-              }
-              aria-label="Diminuir meta anual de livros"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums px-1">
-              Meta: {yearlyGoal}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                updateProfile({ yearlyBooksGoal: yearlyGoal + 1 })
-              }
-              aria-label="Aumentar meta anual de livros"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          {!isReadOnly && (
+            <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-1.5 py-0.5">
+              <button
+                type="button"
+                onClick={() =>
+                  updateProfile({
+                    yearlyBooksGoal: Math.max(1, yearlyGoal - 1),
+                  })
+                }
+                aria-label="Diminuir meta anual de livros"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span className="text-xs font-semibold text-[var(--text-primary)] tabular-nums px-1">
+                Meta: {yearlyGoal}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  updateProfile({ yearlyBooksGoal: yearlyGoal + 1 })
+                }
+                aria-label="Aumentar meta anual de livros"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="mt-3 flex items-baseline justify-between gap-2">
@@ -474,27 +479,29 @@ export function ReadingModule() {
                         {book.author}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingBook(book);
-                          setBookModalOpen(true);
-                        }}
-                        aria-label={`Editar ${book.title}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                      >
-                        <PenLine className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteBook(book.id)}
-                        aria-label={`Excluir ${book.title}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    {!isReadOnly && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBook(book);
+                            setBookModalOpen(true);
+                          }}
+                          aria-label={`Editar ${book.title}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteBook(book.id)}
+                          aria-label={`Excluir ${book.title}`}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-3 flex items-baseline justify-between text-xs tabular-nums">
@@ -518,85 +525,87 @@ export function ReadingModule() {
                     />
                   </div>
 
-                  <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateBook(book.id, {
-                          currentPage: book.currentPage + 10,
-                        })
-                      }
-                      className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] tabular-nums cursor-pointer"
-                    >
-                      +10p
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateBook(book.id, {
-                          currentPage: book.currentPage + 25,
-                        })
-                      }
-                      className="rounded-full bg-[#B8FF00] px-3 py-1.5 font-display text-xs font-bold text-[#09090B] tabular-nums cursor-pointer"
-                    >
-                      +25p
-                    </button>
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const raw = (pageDrafts[book.id] ?? "").trim();
-                        if (!raw) return;
-                        const val = Number(raw);
-                        if (!Number.isNaN(val)) {
-                          updateBook(book.id, { currentPage: val });
-                          setPageDrafts((prev) => ({
-                            ...prev,
-                            [book.id]: "",
-                          }));
-                        }
-                      }}
-                      className="flex items-center gap-1"
-                    >
-                      <input
-                        type="number"
-                        min={0}
-                        max={book.totalPages}
-                        value={pageDrafts[book.id] ?? ""}
-                        onChange={(e) =>
-                          setPageDrafts((prev) => ({
-                            ...prev,
-                            [book.id]: e.target.value,
-                          }))
-                        }
-                        placeholder="Ir pág."
-                        aria-label={`Atualizar página exata de ${book.title}`}
-                        className="cl-input w-20 rounded-full px-2.5 py-1 text-xs tabular-nums"
-                      />
+                  {!isReadOnly && (
+                    <div className="mt-3.5 flex flex-wrap items-center gap-2">
                       <button
-                        type="submit"
-                        aria-label={`Confirmar página de ${book.title}`}
-                        className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-hover)] px-2.5 py-1 font-display text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] cursor-pointer"
+                        type="button"
+                        onClick={() =>
+                          updateBook(book.id, {
+                            currentPage: book.currentPage + 10,
+                          })
+                        }
+                        className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] tabular-nums cursor-pointer"
                       >
-                        OK
+                        +10p
                       </button>
-                    </form>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBook(book.id, {
+                            currentPage: book.currentPage + 25,
+                          })
+                        }
+                        className="rounded-full bg-[#B8FF00] px-3 py-1.5 font-display text-xs font-bold text-[#09090B] tabular-nums cursor-pointer"
+                      >
+                        +25p
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateBook(book.id, {
-                          status: "finished",
-                          currentPage: book.totalPages,
-                          rating: 5,
-                        })
-                      }
-                      className="ml-auto inline-flex items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] cursor-pointer"
-                    >
-                      <BookCheck className="h-3.5 w-3.5" />
-                      <span>Concluir</span>
-                    </button>
-                  </div>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const raw = (pageDrafts[book.id] ?? "").trim();
+                          if (!raw) return;
+                          const val = Number(raw);
+                          if (!Number.isNaN(val)) {
+                            updateBook(book.id, { currentPage: val });
+                            setPageDrafts((prev) => ({
+                              ...prev,
+                              [book.id]: "",
+                            }));
+                          }
+                        }}
+                        className="flex items-center gap-1"
+                      >
+                        <input
+                          type="number"
+                          min={0}
+                          max={book.totalPages}
+                          value={pageDrafts[book.id] ?? ""}
+                          onChange={(e) =>
+                            setPageDrafts((prev) => ({
+                              ...prev,
+                              [book.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Ir pág."
+                          aria-label={`Atualizar página exata de ${book.title}`}
+                          className="cl-input w-20 rounded-full px-2.5 py-1 text-xs tabular-nums"
+                        />
+                        <button
+                          type="submit"
+                          aria-label={`Confirmar página de ${book.title}`}
+                          className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-hover)] px-2.5 py-1 font-display text-[11px] font-bold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] cursor-pointer"
+                        >
+                          OK
+                        </button>
+                      </form>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateBook(book.id, {
+                            status: "finished",
+                            currentPage: book.totalPages,
+                            rating: 5,
+                          })
+                        }
+                        className="ml-auto inline-flex items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] cursor-pointer"
+                      >
+                        <BookCheck className="h-3.5 w-3.5" />
+                        <span>Concluir</span>
+                      </button>
+                    </div>
+                  )}
                 </GlassCard>
               );
             })}
@@ -626,14 +635,16 @@ export function ReadingModule() {
                     <h3 className="font-display text-sm font-bold text-[var(--text-primary)] line-clamp-1">
                       {book.title}
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() => deleteBook(book.id)}
-                      aria-label={`Remover livro ${book.title}`}
-                      className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={() => deleteBook(book.id)}
+                        aria-label={`Remover livro ${book.title}`}
+                        className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                   <p className="text-xs text-[var(--text-secondary)]">
                     {book.author}
@@ -646,9 +657,10 @@ export function ReadingModule() {
                       <button
                         key={star}
                         type="button"
+                        disabled={isReadOnly}
                         onClick={() => updateBook(book.id, { rating: star })}
                         aria-label={`Avaliar ${book.title} com ${star} estrelas`}
-                        className="p-1.5 cursor-pointer"
+                        className={`p-1.5 ${isReadOnly ? "cursor-default" : "cursor-pointer"}`}
                       >
                         <Star
                           className={`h-3.5 w-3.5 ${
@@ -681,42 +693,44 @@ export function ReadingModule() {
           </h2>
         </div>
 
-        <form
-          onSubmit={handleAddQuote}
-          className="mb-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5"
-        >
-          <textarea
-            rows={2}
-            value={quoteText}
-            onChange={(e) => setQuoteText(e.target.value)}
-            placeholder="Salve um trecho marcante da sua leitura..."
-            aria-label="Texto da citação"
-            className="cl-input w-full rounded-xl px-3 py-2 text-xs resize-none"
-          />
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={quoteBookTitle}
-              onChange={(e) => setQuoteBookTitle(e.target.value)}
-              placeholder="Livro (ex.: Essencialismo)"
-              className="cl-input flex-1 rounded-xl px-3 py-2 text-xs"
+        {!isReadOnly && (
+          <form
+            onSubmit={handleAddQuote}
+            className="mb-4 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5"
+          >
+            <textarea
+              rows={2}
+              value={quoteText}
+              onChange={(e) => setQuoteText(e.target.value)}
+              placeholder="Salve um trecho marcante da sua leitura..."
+              aria-label="Texto da citação"
+              className="cl-input w-full rounded-xl px-3 py-2 text-xs resize-none"
             />
-            <input
-              type="number"
-              min={1}
-              value={quotePage}
-              onChange={(e) => setQuotePage(e.target.value)}
-              placeholder="Pág."
-              className="cl-input w-24 rounded-xl px-3 py-2 text-xs tabular-nums"
-            />
-            <button
-              type="submit"
-              className="rounded-xl bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] cursor-pointer"
-            >
-              Salvar citação
-            </button>
-          </div>
-        </form>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={quoteBookTitle}
+                onChange={(e) => setQuoteBookTitle(e.target.value)}
+                placeholder="Livro (ex.: Essencialismo)"
+                className="cl-input flex-1 rounded-xl px-3 py-2 text-xs"
+              />
+              <input
+                type="number"
+                min={1}
+                value={quotePage}
+                onChange={(e) => setQuotePage(e.target.value)}
+                placeholder="Pág."
+                className="cl-input w-24 rounded-xl px-3 py-2 text-xs tabular-nums"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] cursor-pointer"
+              >
+                Salvar citação
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {state.quotes.map((q) => (
@@ -732,14 +746,16 @@ export function ReadingModule() {
                   {q.bookTitle}
                   {q.page ? `, p. ${q.page}` : ""}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => deleteQuote(q.id)}
-                  aria-label="Excluir citação"
-                  className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer shrink-0"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => deleteQuote(q.id)}
+                    aria-label="Excluir citação"
+                    className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

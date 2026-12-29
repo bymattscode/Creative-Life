@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, CalendarCheck2, X } from "lucide-react";
-import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { AlertCircle, ArrowLeft, CalendarCheck2, Eye, X } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useCookieConsent } from "@/context/CookieConsentContext";
 import {
   CreativeLifeProvider,
@@ -27,8 +28,13 @@ import { AccountSecurityModal } from "@/components/settings/AccountSecurityModal
 import { NotificationsModal } from "@/components/settings/NotificationsModal";
 import { WhatsappRequiredModal } from "@/components/settings/WhatsappRequiredModal";
 import { QuickTutorialModal } from "@/components/settings/QuickTutorialModal";
+import { ShareWorkspaceModal } from "@/components/sharing/ShareWorkspaceModal";
 import { isValidBrazilWhatsapp } from "@/lib/whatsapp";
 import { trackEvent } from "@/lib/analytics/events";
+import {
+  POST_AUTH_REDIRECT_KEY,
+  sanitizeInviteRedirectPath,
+} from "@/lib/collaboration/types";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { WeekModule } from "@/components/modules/WeekModule";
 import { HabitsModule } from "@/components/modules/HabitsModule";
@@ -330,6 +336,7 @@ interface GoogleCalendarToast {
 }
 
 function CreativeLifeShell() {
+  const router = useRouter();
   const {
     user,
     isAuthLoading,
@@ -343,9 +350,14 @@ function CreativeLifeShell() {
     isHydrated,
     activeModule,
     setGoogleCalendarSyncEnabled,
+    activeSharedWorkspace,
+    isViewingSharedWorkspace,
+    isReadOnly,
+    switchWorkspace,
   } = useCreativeLife();
   const [publicView, setPublicView] = useState<PublicView>("landing");
   const [gcalToast, setGcalToast] = useState<GoogleCalendarToast | null>(null);
+  const inviteRedirectTriggeredRef = useRef(false);
 
   const hasValidWhatsapp = isValidBrazilWhatsapp(userWhatsapp ?? "", {
     stripCountryCode: true,
@@ -365,6 +377,71 @@ function CreativeLifeShell() {
       user &&
       (!isUserProfileLoaded || isWhatsappRequiredBlocked)
   );
+
+  // Capture ?auth=login|signup and ?next=/convite/<token> query params on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let cancelled = false;
+
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      const url = new URL(window.location.href);
+      const authParam = url.searchParams.get("auth");
+      const nextParam = sanitizeInviteRedirectPath(url.searchParams.get("next"));
+
+      if (nextParam) {
+        try {
+          window.sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, nextParam);
+          window.localStorage.setItem(POST_AUTH_REDIRECT_KEY, nextParam);
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      if (authParam === "login" || authParam === "signup") {
+        setPublicView(authParam);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Automatically return authenticated user to pending invite acceptance page
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!isSupabaseEnabled || isAuthLoading || !user) {
+      inviteRedirectTriggeredRef.current = false;
+      return;
+    }
+    if (inviteRedirectTriggeredRef.current) return;
+
+    let safeInvitePath: string | null = null;
+    try {
+      const urlNext = new URL(window.location.href).searchParams.get("next");
+      const sessionNext = window.sessionStorage.getItem(POST_AUTH_REDIRECT_KEY);
+      const localNext = window.localStorage.getItem(POST_AUTH_REDIRECT_KEY);
+      safeInvitePath =
+        sanitizeInviteRedirectPath(urlNext) ??
+        sanitizeInviteRedirectPath(sessionNext) ??
+        sanitizeInviteRedirectPath(localNext);
+    } catch {
+      safeInvitePath = null;
+    }
+
+    if (!safeInvitePath) return;
+
+    inviteRedirectTriggeredRef.current = true;
+    try {
+      window.sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+      window.localStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    router.replace(`${safeInvitePath}?auto=1`);
+  }, [isSupabaseEnabled, isAuthLoading, user, router]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -466,7 +543,7 @@ function CreativeLifeShell() {
       );
     }
 
-    if (!state.profile.onboardingCompleted) {
+    if (!isViewingSharedWorkspace && !state.profile.onboardingCompleted) {
       return (
         <main className="relative z-10">
           <OnboardingFlow />
@@ -479,6 +556,29 @@ function CreativeLifeShell() {
         <TopNav />
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(5.75rem+env(safe-area-inset-top))] sm:pt-[calc(6.75rem+env(safe-area-inset-top))] pb-[calc(8rem+env(safe-area-inset-bottom))] lg:pb-16">
+          {isViewingSharedWorkspace && isReadOnly && activeSharedWorkspace && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-xl px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+                <Eye className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
+                <span>
+                  Você está visualizando o espaço de{" "}
+                  <strong className="font-semibold text-[var(--text-primary)]">
+                    {activeSharedWorkspace.ownerName}
+                  </strong>{" "}
+                  em Modo Leitura.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => switchWorkspace(null)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-3 w-3" />
+                <span>Voltar ao Meu Espaço</span>
+              </button>
+            </div>
+          )}
+
           <AnimatePresence mode="wait">
             <motion.div
               key={activeModule}
@@ -493,6 +593,7 @@ function CreativeLifeShell() {
         </main>
 
         <MobileDock />
+        <ShareWorkspaceModal />
         <SettingsModal />
         <AccountSecurityModal />
         <QuickTutorialModal />
@@ -576,13 +677,11 @@ function CreativeLifeShell() {
 
 export function CreativeLifeApp() {
   return (
-    <AuthProvider>
-      <CreativeLifeProvider>
-        <div className="relative min-h-dvh text-[var(--text-primary)]">
-          <AtmosphericBackdrop />
-          <CreativeLifeShell />
-        </div>
-      </CreativeLifeProvider>
-    </AuthProvider>
+    <CreativeLifeProvider>
+      <div className="relative min-h-dvh text-[var(--text-primary)]">
+        <AtmosphericBackdrop />
+        <CreativeLifeShell />
+      </div>
+    </CreativeLifeProvider>
   );
 }
