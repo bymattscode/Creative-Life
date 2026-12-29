@@ -355,7 +355,7 @@ export function OnboardingFlow() {
             type="button"
             onClick={toggleTheme}
             aria-label="Alternar modo claro e escuro"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.09] bg-white/80 dark:bg-[#090B10]/80 backdrop-blur-md text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] hover:border-black/[0.16] dark:hover:border-white/[0.18] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-xl text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {theme === "dark" ? (
               <Sun className="h-3.5 w-3.5" />
@@ -365,16 +365,10 @@ export function OnboardingFlow() {
           </button>
         </div>
 
-        {/* Obsidian Editorial Card */}
-        <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#090B10] border border-black/[0.08] dark:border-white/[0.08] shadow-2xl">
-          {/* Subtle top lime wash */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(ellipse_75%_100%_at_50%_0%,rgba(132,204,22,0.08),transparent_72%)] dark:bg-[radial-gradient(ellipse_75%_100%_at_50%_0%,rgba(184,255,0,0.055),transparent_72%)]"
-          />
-
+        {/* Frosted Glass Surface matching Dashboard GlassCard */}
+        <div className="relative glass-surface rim-light rounded-2xl overflow-hidden">
           {/* Integrated Minimalist Progress Header */}
-          <div className="relative z-10 px-6 pt-5 pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
+          <div className="relative z-10 px-6 pt-5 pb-4 border-b border-[var(--border-glass)]">
             <div className="flex items-center justify-between gap-3">
               <span className="font-display text-xs font-semibold text-[var(--text-primary)] tabular-nums">
                 {step}/3 <span className="mx-1 text-[var(--text-muted)]">•</span>{" "}
@@ -404,7 +398,7 @@ export function OnboardingFlow() {
                     className={`h-1 rounded-full transition-colors duration-200 ${
                       filled
                         ? "bg-[var(--accent-lime-fill)]"
-                        : "bg-black/[0.08] dark:bg-white/[0.09]"
+                        : "bg-[var(--surface-hover)]"
                     }`}
                   />
                 );
@@ -455,7 +449,7 @@ export function OnboardingFlow() {
                         }
                       }}
                       placeholder="Ex.: Ana, Lucas, Carla..."
-                      className="w-full rounded-xl border border-black/[0.1] dark:border-white/[0.1] bg-black/[0.02] dark:bg-white/[0.03] px-3.5 py-2.5 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:outline-none focus:border-[#65A30D]/70 focus:ring-1 focus:ring-[#65A30D]/30 dark:focus:border-[#B8FF00]/60 dark:focus:ring-1 dark:focus:ring-[#B8FF00]/30"
+                      className="cl-input w-full rounded-xl px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
 
@@ -483,7 +477,7 @@ export function OnboardingFlow() {
                             className={`rounded-xl border px-3.5 py-2 font-display text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                               active
                                 ? "border-[#65A30D] dark:border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                                : "border-black/[0.08] dark:border-white/[0.09] bg-black/[0.02] dark:bg-white/[0.03] text-[var(--text-primary)] hover:border-black/[0.18] dark:hover:border-white/[0.2]"
+                                : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]"
                             }`}
                           >
                             {formatLiters(preset)}
@@ -498,7 +492,7 @@ export function OnboardingFlow() {
                         className={`rounded-xl border px-3.5 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
                           showCustomWater
                             ? "border-[#65A30D] dark:border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                            : "border-black/[0.08] dark:border-white/[0.09] bg-black/[0.02] dark:bg-white/[0.03] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-black/[0.18] dark:hover:border-white/[0.2]"
+                            : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]"
                         }`}
                       >
                         Outro
@@ -541,18 +535,18 @@ export function OnboardingFlow() {
                               handleContinueFromStep1();
                             }
                           }}
-                          className={`w-28 rounded-xl border bg-black/[0.02] dark:bg-white/[0.03] px-3 py-1.5 text-sm text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-1 ${
+                          className={`cl-input w-28 rounded-xl px-3 py-1.5 text-sm tabular-nums ${
                             isCustomWaterInvalid
-                              ? "border-amber-500/60 focus:border-amber-500/80 focus:ring-amber-500/30"
-                              : "border-black/[0.1] dark:border-white/[0.1] focus:border-[#65A30D]/70 focus:ring-[#65A30D]/30 dark:focus:border-[#B8FF00]/60 dark:focus:ring-[#B8FF00]/30"
+                              ? "!border-amber-500/60"
+                              : ""
                           }`}
                         />
                         <span
                           id="onboarding-water-hint"
                           className={`text-xs transition-colors ${
                             isCustomWaterInvalid
-                              ? "text-amber-600 dark:text-amber-400 font-medium"
-                              : "text-[var(--text-muted)]"
+                              ? "text-amber-700 dark:text-amber-400 font-medium"
+                              : "text-[var(--text-secondary)]"
                           }`}
                         >
                           {isCustomWaterInvalid
@@ -607,14 +601,14 @@ export function OnboardingFlow() {
                           } ${
                             active
                               ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)]"
-                              : "border-black/[0.07] dark:border-white/[0.08] bg-black/[0.015] dark:bg-white/[0.02] hover:border-black/[0.16] dark:hover:border-white/[0.16]"
+                              : "border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]"
                           }`}
                         >
                           <span
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                               active
-                                ? "bg-black/[0.06] dark:bg-[#B8FF00]/15 text-[var(--accent-lime-text)]"
-                                : "bg-black/[0.04] dark:bg-white/[0.05] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]"
+                                ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--accent-lime-text)]"
+                                : "bg-[var(--surface-hover)] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)]"
                             }`}
                           >
                             <Icon className="h-4 w-4" />
@@ -626,7 +620,7 @@ export function OnboardingFlow() {
                                 {meta.shortLabel}
                               </span>
                               {meta.locked && (
-                                <span className="rounded bg-black/[0.06] dark:bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--text-muted)]">
+                                <span className="rounded bg-[var(--surface-hover)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--text-muted)]">
                                   Fixo
                                 </span>
                               )}
@@ -640,7 +634,7 @@ export function OnboardingFlow() {
                             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
                               active
                                 ? "border-[#65A30D] dark:border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                                : "border-black/[0.16] dark:border-white/[0.18] bg-transparent"
+                                : "border-[var(--border-strong)] bg-transparent"
                             }`}
                           >
                             {active && <Check className="h-2.5 w-2.5 stroke-[3]" />}
@@ -689,7 +683,7 @@ export function OnboardingFlow() {
                           className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
                             active
                               ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                              : "border-black/[0.08] dark:border-white/[0.09] bg-black/[0.015] dark:bg-white/[0.02] text-[var(--text-muted)] opacity-75 hover:opacity-100 hover:border-black/[0.16] dark:hover:border-white/[0.16]"
+                              : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]"
                           }`}
                         >
                           <Icon
@@ -719,7 +713,7 @@ export function OnboardingFlow() {
                           className={`inline-flex items-center rounded-full border transition-all ${
                             active
                               ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                              : "border-black/[0.08] dark:border-white/[0.09] bg-black/[0.015] dark:bg-white/[0.02] text-[var(--text-muted)] opacity-75 hover:opacity-100"
+                              : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]"
                           }`}
                         >
                           <button
@@ -741,7 +735,7 @@ export function OnboardingFlow() {
                             type="button"
                             onClick={() => handleRemoveCustomHabit(habit.id)}
                             aria-label={`Remover hábito ${habit.name}`}
-                            className="mr-1 flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                            className="mr-1 flex h-5 w-5 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -753,7 +747,7 @@ export function OnboardingFlow() {
                   {/* Single-line discreet custom habit form */}
                   <form
                     onSubmit={handleAddCustomHabit}
-                    className="pt-3.5 border-t border-black/[0.06] dark:border-white/[0.07] space-y-2"
+                    className="pt-3.5 border-t border-[var(--border-glass)] space-y-2"
                   >
                     <div className="flex items-center gap-2">
                       <label htmlFor="onboarding-new-habit" className="sr-only">
@@ -766,13 +760,13 @@ export function OnboardingFlow() {
                         value={newHabitName}
                         onChange={(e) => setNewHabitName(e.target.value)}
                         placeholder="Novo hábito..."
-                        className="flex-1 min-w-0 rounded-xl border border-black/[0.1] dark:border-white/[0.1] bg-black/[0.02] dark:bg-white/[0.03] px-3 py-2 text-xs sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#65A30D]/70 focus:ring-1 focus:ring-[#65A30D]/30 dark:focus:border-[#B8FF00]/60 dark:focus:ring-1 dark:focus:ring-[#B8FF00]/30"
+                        className="cl-input flex-1 min-w-0 rounded-xl px-3 py-2 text-xs sm:text-sm"
                       />
 
                       <div
                         role="radiogroup"
                         aria-label="Tipo do novo hábito"
-                        className="inline-flex shrink-0 items-center rounded-xl border border-black/[0.08] dark:border-white/[0.09] bg-black/[0.025] dark:bg-white/[0.03] p-0.5"
+                        className="inline-flex shrink-0 items-center rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-0.5"
                       >
                         <button
                           type="button"
@@ -781,7 +775,7 @@ export function OnboardingFlow() {
                           onClick={() => setNewHabitKind("boolean")}
                           className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                             newHabitKind === "boolean"
-                              ? "bg-white dark:bg-white/[0.12] text-[var(--text-primary)] shadow-xs"
+                              ? "bg-[var(--surface-hover)] text-[var(--text-primary)]"
                               : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                           }`}
                         >
@@ -794,7 +788,7 @@ export function OnboardingFlow() {
                           onClick={() => setNewHabitKind("quantitative")}
                           className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
                             newHabitKind === "quantitative"
-                              ? "bg-white dark:bg-white/[0.12] text-[var(--text-primary)] shadow-xs"
+                              ? "bg-[var(--surface-hover)] text-[var(--text-primary)]"
                               : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                           }`}
                         >
@@ -806,7 +800,7 @@ export function OnboardingFlow() {
                         type="submit"
                         aria-label="Adicionar hábito"
                         disabled={!newHabitName.trim()}
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.1] dark:border-white/[0.1] bg-black/[0.04] dark:bg-white/[0.06] text-[var(--text-primary)] transition-colors hover:border-[#65A30D] dark:hover:border-[#B8FF00] hover:bg-[#B8FF00] hover:text-[#09090B] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-primary)] transition-colors hover:border-[#65A30D] dark:hover:border-[#B8FF00] hover:bg-[#B8FF00] hover:text-[#09090B] disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                       >
                         <Plus className="h-4 w-4" />
                       </button>
@@ -828,7 +822,7 @@ export function OnboardingFlow() {
                           value={newHabitTarget}
                           onChange={(e) => setNewHabitTarget(e.target.value)}
                           placeholder="30"
-                          className="w-20 shrink-0 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-black/[0.02] dark:bg-white/[0.03] px-2.5 py-1.5 text-xs text-[var(--text-primary)] tabular-nums focus:outline-none focus:border-[#65A30D]/70 dark:focus:border-[#B8FF00]/60"
+                          className="cl-input w-20 shrink-0 rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
                         />
                         <label
                           htmlFor="onboarding-new-habit-unit"
@@ -843,7 +837,7 @@ export function OnboardingFlow() {
                           value={newHabitUnit}
                           onChange={(e) => setNewHabitUnit(e.target.value)}
                           placeholder="Unidade (min, pág, km)"
-                          className="flex-1 min-w-0 rounded-lg border border-black/[0.1] dark:border-white/[0.1] bg-black/[0.02] dark:bg-white/[0.03] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#65A30D]/70 dark:focus:border-[#B8FF00]/60"
+                          className="cl-input flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs"
                         />
                       </div>
                     )}
@@ -854,12 +848,12 @@ export function OnboardingFlow() {
           </div>
 
           {/* Consistent Footer Across All 3 Steps */}
-          <div className="relative z-10 flex items-center justify-between gap-3 border-t border-black/[0.06] dark:border-white/[0.07] bg-black/[0.015] dark:bg-white/[0.015] px-6 py-4">
+          <div className="relative z-10 flex items-center justify-between gap-3 border-t border-[var(--border-glass)] bg-[var(--surface-subtle)] px-6 py-4">
             {step > 1 ? (
               <button
                 type="button"
                 onClick={() => goToStep((step - 1) as StepNumber)}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-display text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.06] hover:text-[var(--text-primary)] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-display text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Voltar</span>

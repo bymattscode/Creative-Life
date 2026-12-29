@@ -38,7 +38,7 @@ const SLIDES: TutorialSlide[] = [
     renderPreview: () => (
       <div className="w-full max-w-[368px] space-y-2.5">
         {/* Completed task row */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-black/[0.07] dark:border-white/[0.08] bg-white/75 dark:bg-white/[0.03] px-3 py-2.5 backdrop-blur-md">
+        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2.5">
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] bg-[#B8FF00] text-[#09090B]">
             <Check className="h-2.5 w-2.5 stroke-[3.2]" />
           </span>
@@ -51,12 +51,12 @@ const SLIDES: TutorialSlide[] = [
         </div>
 
         {/* Active task row */}
-        <div className="flex items-center gap-2.5 rounded-xl border border-black/[0.09] dark:border-white/[0.11] bg-white dark:bg-[#11131B] px-3 py-2.5 shadow-sm">
-          <span className="h-4 w-4 shrink-0 rounded-[5px] border border-black/20 dark:border-white/25" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-md px-3 py-2.5">
+          <span className="h-4 w-4 shrink-0 rounded-[5px] border border-[var(--border-strong)]" />
           <span className="flex-1 min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">
             Gravar roteiro do Reels
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.04] dark:bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] tabular-nums">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface-hover)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] tabular-nums">
             <Clock className="h-2.5 w-2.5" />
             14:00
           </span>
@@ -74,12 +74,12 @@ const SLIDES: TutorialSlide[] = [
     description:
       "Quebre objetivos de 3, 6 ou 12 meses em marcos práticos e acompanhe a contagem regressiva.",
     renderPreview: () => (
-      <div className="w-full max-w-[356px] rounded-2xl border border-black/[0.09] dark:border-white/[0.1] bg-white dark:bg-[#11131B] p-3.5 shadow-sm space-y-2.5">
+      <div className="w-full max-w-[356px] rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-md p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-purple-text)]">
             Saúde
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-black/[0.07] dark:border-white/[0.08] bg-black/[0.03] dark:bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] tabular-nums">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] tabular-nums">
             <Calendar className="h-2.5 w-2.5" />
             Faltam 90 dias
           </span>
@@ -94,11 +94,11 @@ const SLIDES: TutorialSlide[] = [
           </span>
         </div>
 
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
           <div className="h-full w-[65%] rounded-full bg-[var(--accent-lime-fill)]" />
         </div>
 
-        <div className="flex items-center gap-2 pt-1 border-t border-black/[0.06] dark:border-white/[0.07]">
+        <div className="flex items-center gap-2 pt-1 border-t border-[var(--border-glass)]">
           <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] bg-[#B8FF00] text-[#09090B]">
             <Check className="h-2.5 w-2.5 stroke-[3.2]" />
           </span>
@@ -117,7 +117,7 @@ const SLIDES: TutorialSlide[] = [
     renderPreview: () => (
       <div className="w-full max-w-[368px] grid grid-cols-[1.15fr_0.85fr] gap-2.5">
         {/* Hydration mini card */}
-        <div className="rounded-2xl border border-black/[0.09] dark:border-white/[0.1] bg-white dark:bg-[#11131B] p-3 shadow-sm flex flex-col justify-between gap-2">
+        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-md p-3 flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-primary)]">
               <Droplets className="h-3 w-3 text-[var(--accent-lime-text)]" />
@@ -128,7 +128,7 @@ const SLIDES: TutorialSlide[] = [
             </span>
           </div>
 
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
             <div className="h-full w-[58%] rounded-full bg-[var(--accent-lime-fill)]" />
           </div>
 
@@ -148,11 +148,11 @@ const SLIDES: TutorialSlide[] = [
             </span>
           </div>
 
-          <div className="flex flex-1 items-center justify-between gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.09] bg-white dark:bg-[#11131B] px-3 py-2">
+          <div className="flex flex-1 items-center justify-between gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-md px-3 py-2">
             <span className="text-xs font-medium text-[var(--text-secondary)] truncate">
               Leitura
             </span>
-            <span className="h-4 w-4 shrink-0 rounded-[5px] border border-black/20 dark:border-white/25" />
+            <span className="h-4 w-4 shrink-0 rounded-[5px] border border-[var(--border-strong)]" />
           </div>
         </div>
       </div>
@@ -166,7 +166,7 @@ const SLIDES: TutorialSlide[] = [
     renderPreview: () => (
       <div className="w-full max-w-[368px] space-y-2.5">
         {/* Compact push notification banner */}
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--accent-lime-border)] bg-white dark:bg-[#11131B] px-3.5 py-2.5 shadow-sm">
+        <div className="flex items-center gap-3 rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--surface-glass)] backdrop-blur-md px-3.5 py-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--accent-lime-text)]">
             <Bell className="h-3.5 w-3.5" />
           </span>
@@ -182,7 +182,7 @@ const SLIDES: TutorialSlide[] = [
 
         {/* Connected integrations badges */}
         <div className="grid grid-cols-2 gap-2">
-          <div className="flex items-center gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.09] bg-white/85 dark:bg-white/[0.03] px-3 py-2">
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-md px-3 py-2">
             <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-[var(--text-primary)] truncate">
@@ -194,7 +194,7 @@ const SLIDES: TutorialSlide[] = [
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-black/[0.08] dark:border-white/[0.09] bg-white/85 dark:bg-white/[0.03] px-3 py-2">
+          <div className="flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-md px-3 py-2">
             <Cloud className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-[var(--text-primary)] truncate">
@@ -323,7 +323,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
         className="fixed inset-0 bg-[var(--backdrop-overlay)] backdrop-blur-md"
       />
 
-      {/* Compact 2-Zone Editorial Modal */}
+      {/* Compact 2-Zone Frosted Glass Modal matching Dashboard GlassCard */}
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
@@ -339,39 +339,20 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
             : { opacity: 0, y: 12, scale: 0.98 }
         }
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-[480px] rounded-2xl overflow-hidden bg-white dark:bg-[#090B10] border border-black/[0.08] dark:border-white/[0.08] shadow-2xl outline-none"
+        className="relative z-10 w-full max-w-[480px] glass-surface rim-light rounded-2xl overflow-hidden outline-none"
       >
         {/* Floating Discreet Close Button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar tutorial"
-          className="absolute top-3.5 right-3.5 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.1] bg-white/80 dark:bg-[#11131B]/80 backdrop-blur-md text-[var(--text-secondary)] transition-colors hover:bg-white dark:hover:bg-[#181B26] hover:text-[var(--text-primary)] cursor-pointer"
+          className="absolute top-3.5 right-3.5 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] backdrop-blur-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
 
-        {/* Zone 1: Visual Stage (Fixed Height with Mobile Clearance for Close Button) */}
-        <div className="relative h-[220px] sm:h-[208px] overflow-hidden border-b border-black/[0.06] dark:border-white/[0.07] bg-slate-50/75 dark:bg-[#06070B]">
-          {/* Subtle architectural fine grid */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage:
-                "linear-gradient(to right, var(--border-glass) 1px, transparent 1px), linear-gradient(to bottom, var(--border-glass) 1px, transparent 1px)",
-              backgroundSize: "24px 24px",
-              maskImage:
-                "radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%)",
-            }}
-          />
-
-          {/* Controlled radial neon-lime glow */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(132,204,22,0.13),transparent_68%)] dark:bg-[radial-gradient(ellipse_at_50%_0%,rgba(184,255,0,0.09),transparent_68%)]"
-          />
-
+        {/* Zone 1: Clean Translucent Preview Stage (Zero Grid, Zero Green Glow) */}
+        <div className="relative z-[1] h-[220px] sm:h-[208px] overflow-hidden border-b border-[var(--border-glass)] bg-[var(--surface-subtle)]">
           {/* Permanently Mounted Overlapping Preview Layers (Zero Blank Flash) */}
           {SLIDES.map((slide, idx) => {
             const isActive = idx === stepIndex;
@@ -402,7 +383,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Zone 2: Editorial Copy + Minimalist Footer */}
-        <div className="px-6 pt-5 pb-5">
+        <div className="relative z-[1] px-6 pt-5 pb-5">
           {/* Zero-jump overlapping text stack */}
           <div className="grid">
             {SLIDES.map((slide, idx) => {
@@ -461,7 +442,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
                       className={`block h-1.5 rounded-full transition-all duration-200 ${
                         isActive
                           ? "w-7 bg-[var(--accent-lime-fill)]"
-                          : "w-2.5 bg-black/15 dark:bg-white/15 group-hover:bg-black/30 dark:group-hover:bg-white/30"
+                          : "w-2.5 bg-[var(--border-strong)] group-hover:bg-[var(--text-secondary)]"
                       }`}
                     />
                   </button>
