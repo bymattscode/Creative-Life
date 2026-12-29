@@ -287,7 +287,7 @@ export const MODULE_METADATA: Record<
     description: "Check-in diário, metas pessoais, grade semanal e consistência.",
   },
   goals: {
-    label: "Metas 2027",
+    label: "Metas",
     shortLabel: "Metas",
     description: "Objetivos por área da vida, progresso e marcos práticos.",
   },
