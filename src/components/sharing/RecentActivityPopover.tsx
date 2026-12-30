@@ -121,7 +121,7 @@ export function RecentActivityPopover() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.96 }}
             transition={{ duration: 0.16 }}
-            className="fixed left-4 right-4 top-[calc(4.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-3 sm:w-80 z-50 rounded-2xl app-modal-surface p-3"
+            className="fixed left-4 right-4 top-[calc(4.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-3 sm:w-80 z-50 rounded-2xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] p-3 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-glass)]">
               <div>
@@ -138,7 +138,7 @@ export function RecentActivityPopover() {
                 disabled={isActivityLoading}
                 aria-label="Atualizar atividades"
                 title="Atualizar atividades"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${isActivityLoading ? "animate-spin" : ""}`}

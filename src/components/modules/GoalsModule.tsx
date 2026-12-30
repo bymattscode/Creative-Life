@@ -402,7 +402,7 @@ function GoalFormContent({
         />
 
         {creatingArea && (
-          <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2.5 overflow-x-hidden">
+          <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3 space-y-2.5 overflow-x-hidden">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -425,7 +425,7 @@ function GoalFormContent({
               <button
                 type="button"
                 onClick={handleConfirmInlineArea}
-                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-1.5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors shrink-0 cursor-pointer"
+                className="rounded-xl bg-[#B8FF00] px-3 py-1.5 font-display text-xs font-bold text-[#09090B] shrink-0 cursor-pointer"
               >
                 Criar
               </button>
@@ -715,7 +715,7 @@ function CategoryManagerContent({
         {categories.map((cat) => (
           <div
             key={cat.id}
-            className="flex flex-col gap-2 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-3 py-2.5"
+            className="flex flex-col gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2.5"
           >
             <div className="flex items-center gap-2 min-w-0">
               <input
@@ -780,7 +780,7 @@ function CategoryManagerContent({
       {/* 2-row Criar nova categoria form */}
       <form
         onSubmit={handleAddCategory}
-        className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5 space-y-3 overflow-x-hidden"
+        className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-3 overflow-x-hidden"
       >
         <p className="text-xs font-semibold text-[var(--text-primary)]">
           Criar nova categoria
@@ -800,7 +800,7 @@ function CategoryManagerContent({
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             <span>Criar</span>
@@ -961,7 +961,7 @@ function MilestonesModalContent({
         />
         <button
           type="submit"
-          className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2.5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#B8FF00] px-4 py-2.5 font-display text-xs font-bold text-[#09090B] cursor-pointer shrink-0"
         >
           <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
           <span>Adicionar</span>
@@ -1762,7 +1762,7 @@ export function GoalsModule() {
               <button
                 type="button"
                 onClick={() => setMilestonesGoalId(null)}
-                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 Fechar
               </button>
@@ -1816,14 +1816,14 @@ export function GoalsModule() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 form={GOAL_EDITOR_FORM_ID}
-                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
+                className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] cursor-pointer"
               >
                 {editingGoal ? "Salvar meta" : "Criar meta"}
               </button>

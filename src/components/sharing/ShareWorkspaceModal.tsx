@@ -369,7 +369,7 @@ export function ShareWorkspaceModal() {
                   <Link
                     href={`/convite/${inv.inviteToken}`}
                     onClick={() => setIsShareModalOpen(false)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-3 py-1.5 text-[11px] font-display font-bold text-[#09090B] shadow-none transition-colors"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#B8FF00] px-2.5 py-1.5 text-[11px] font-display font-bold text-[#09090B] hover:brightness-95 transition-all"
                   >
                     <span>Abrir</span>
                     <ExternalLink className="h-3 w-3" />
@@ -457,16 +457,16 @@ export function ShareWorkspaceModal() {
           <div
             role="radiogroup"
             aria-label="Nível de permissão"
-            className="grid grid-cols-2 gap-1.5 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-1"
+            className="grid grid-cols-2 gap-1.5 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-1"
           >
             <button
               type="button"
               role="radio"
               aria-checked={role === "viewer"}
               onClick={() => setRole("viewer")}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-display font-semibold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-display font-semibold transition-all cursor-pointer ${
                 role === "viewer"
-                  ? "bg-black/[0.06] dark:bg-white/[0.08] text-[var(--text-primary)] border border-black/[0.10] dark:border-white/[0.12]"
+                  ? "bg-[var(--surface-glass-strong)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-sm"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
               }`}
             >
@@ -478,9 +478,9 @@ export function ShareWorkspaceModal() {
               role="radio"
               aria-checked={role === "editor"}
               onClick={() => setRole("editor")}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-display font-semibold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-display font-semibold transition-all cursor-pointer ${
                 role === "editor"
-                  ? "bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)] border border-[var(--accent-lime-border)]"
+                  ? "bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)] border border-[var(--accent-lime-border)] shadow-sm"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
               }`}
             >
@@ -510,7 +510,7 @@ export function ShareWorkspaceModal() {
             <button
               type="submit"
               disabled={isSendingEmail || selectedModules.length === 0}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 text-xs font-display font-bold text-[#09090B] shadow-none disabled:opacity-55 transition-colors cursor-pointer"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] hover:bg-[#b5f226] px-4 text-xs font-display font-bold text-[#09090B] disabled:opacity-55 transition-all cursor-pointer"
             >
               {isSendingEmail ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -525,7 +525,7 @@ export function ShareWorkspaceModal() {
             type="button"
             onClick={handleCopyInviteLink}
             disabled={isCreatingLink || selectedModules.length === 0}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 text-xs font-display font-semibold text-[var(--text-primary)] disabled:opacity-55 transition-colors cursor-pointer"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-4 text-xs font-display font-semibold text-[var(--text-primary)] disabled:opacity-55 transition-colors cursor-pointer"
           >
             {isCreatingLink ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -558,7 +558,7 @@ export function ShareWorkspaceModal() {
                     window.setTimeout(() => setLinkCopiedBanner(null), 2500);
                   }
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 text-[11px] font-display font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-glass)] px-2.5 py-1.5 text-[11px] font-display font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
               >
                 <Copy className="h-3 w-3" />
                 <span>Copiar</span>
@@ -587,7 +587,7 @@ export function ShareWorkspaceModal() {
           </div>
 
           {myShares.length === 0 ? (
-            <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-4 py-5 text-center">
+            <div className="rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-5 text-center">
               <p className="text-xs text-[var(--text-secondary)]">
                 Seu espaço ainda é totalmente privado. Gere um link ou convide
                 alguém por e-mail quando quiser colaborar.
@@ -611,7 +611,7 @@ export function ShareWorkspaceModal() {
                 return (
                   <div
                     key={share.id}
-                    className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2.5"
+                    className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">

@@ -436,7 +436,7 @@ function TaskTrelloModalContent({
             type="button"
             onClick={handleAddChecklistItem}
             aria-label="Adicionar subtarefa"
-            className="inline-flex items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
             <span>Adicionar</span>
@@ -472,7 +472,7 @@ function TagsManagerContent() {
         {state.taskCategories.map((cat) => (
           <div
             key={cat.id}
-            className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-3 py-2.5"
+            className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-2.5"
           >
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <input
@@ -536,7 +536,7 @@ function TagsManagerContent() {
       {/* 2-row Criar nova etiqueta form */}
       <form
         onSubmit={handleAddTag}
-        className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5 space-y-3 overflow-x-hidden"
+        className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-3 overflow-x-hidden"
       >
         <p className="text-xs font-semibold text-[var(--text-primary)]">
           Criar nova etiqueta
@@ -552,7 +552,7 @@ function TagsManagerContent() {
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             <span>Criar</span>
@@ -2009,14 +2009,14 @@ export function WeekModule() {
               <button
                 type="button"
                 onClick={() => setTaskModalState(null)}
-                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 form="trello-task-form"
-                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
+                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
               >
                 {taskModalState?.mode === "edit"
                   ? "Salvar alterações"

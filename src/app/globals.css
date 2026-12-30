@@ -7,10 +7,10 @@
   --bg-canvas: #050507;
   --surface-glass: rgba(12, 13, 18, 0.72);
   --surface-glass-strong: rgba(14, 15, 22, 0.88);
-  --surface-popover: rgba(14, 16, 26, 0.74);
+  --surface-popover: rgba(14, 15, 22, 0.96);
   --surface-subtle: rgba(255, 255, 255, 0.035);
   --surface-hover: rgba(255, 255, 255, 0.07);
-  --surface-input: rgba(255, 255, 255, 0.04);
+  --surface-input: rgba(255, 255, 255, 0.035);
   --border-glass: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
   --border-rim-top: rgba(255, 255, 255, 0.16);
@@ -41,7 +41,7 @@
   --bg-canvas: #f6f7fb;
   --surface-glass: rgba(255, 255, 255, 0.78);
   --surface-glass-strong: rgba(255, 255, 255, 0.9);
-  --surface-popover: rgba(255, 255, 255, 0.74);
+  --surface-popover: rgba(255, 255, 255, 0.97);
   --surface-subtle: rgba(15, 23, 42, 0.035);
   --surface-hover: rgba(15, 23, 42, 0.065);
   --surface-input: rgba(255, 255, 255, 0.72);
@@ -186,57 +186,12 @@ body {
   box-shadow: 0 0 24px -6px rgba(124, 58, 237, 0.45);
 }
 
-/* Unified frosted glass modal and overlay base (never exceeds 75% opacity) */
-.app-modal-backdrop {
-  background-color: rgba(5, 5, 11, 0.6);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-[data-theme="light"] .app-modal-backdrop {
-  background-color: rgba(15, 23, 42, 0.34);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.app-modal-surface {
-  background-color: rgba(14, 16, 26, 0.68);
-  background-image: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(255, 255, 255, 0.02) 45%,
-    transparent 100%
-  );
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
-}
-
-[data-theme="light"] .app-modal-surface {
-  background-color: rgba(255, 255, 255, 0.74);
-  background-image: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.7) 0%,
-    rgba(255, 255, 255, 0.35) 45%,
-    transparent 100%
-  );
-  backdrop-filter: blur(40px);
-  -webkit-backdrop-filter: blur(40px);
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.16);
-}
-
-/* Refined input control class with crisp border focus (zero blown-out glow) */
+/* Refined input control class with crisp ring-1 focus */
 .cl-input {
   background-color: var(--surface-input);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border-glass);
   color: var(--text-primary);
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-
-[data-theme="light"] .cl-input {
-  border-color: rgba(15, 23, 42, 0.11);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .cl-input::placeholder {
@@ -247,15 +202,8 @@ body {
 .cl-input:focus,
 .cl-input:focus-within {
   outline: none;
-  border-color: rgba(190, 242, 100, 0.6);
-  box-shadow: none;
-}
-
-[data-theme="light"] .cl-input:focus,
-[data-theme="light"] .cl-input:focus-within {
-  outline: none;
-  border-color: rgba(77, 124, 15, 0.55);
-  box-shadow: none;
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--focus-ring);
 }
 
 /* Precision cross-browser range slider for Metas 2027 (Dark & Light modes) */
