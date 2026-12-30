@@ -15,6 +15,7 @@ import {
   type BookItem,
   type BookQuote,
   type BookStatus,
+  type CollaborativeAssignee,
   type ContentChecklistItem,
   type ContentFormat,
   type ContentItem,
@@ -28,6 +29,8 @@ import {
   type HabitIcon,
   type HabitKind,
   type HabitLogMap,
+  type ItemActivityEntry,
+  type ItemActivityEntryType,
   type ModuleId,
   type NoteChecklistItem,
   type NoteItem,
@@ -125,6 +128,8 @@ const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_TASKS = 5000;
 const MAX_IMPORT_COLLECTION_ITEMS = 1000;
+const MAX_ITEM_ASSIGNEES = 20;
+const MAX_ITEM_ACTIVITY_ENTRIES = 100;
 
 function isBrowser(): boolean {
   return (
@@ -172,6 +177,86 @@ function safeOptionalIsoTimestamp(raw: unknown): string | undefined {
   const parsed = Date.parse(trimmed);
   if (!Number.isFinite(parsed)) return undefined;
   return new Date(parsed).toISOString();
+}
+
+function sanitizeAssignees(raw: unknown): CollaborativeAssignee[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const result: CollaborativeAssignee[] = [];
+
+  for (const item of raw) {
+    if (result.length >= MAX_ITEM_ASSIGNEES) break;
+    if (!isPlainRecord(item)) continue;
+    const rawId =
+      typeof item.id === "string"
+        ? item.id.replace(CONTROL_CHARS_RE, "").trim()
+        : "";
+    if (!rawId || FORBIDDEN_KEYS.has(rawId)) continue;
+    const id = rawId.slice(0, 80);
+    if (seen.has(id)) continue;
+    const name = safeOptionalAuthorName(item.name);
+    if (!name) continue;
+    seen.add(id);
+    result.push({ id, name });
+  }
+
+  return result.length > 0 ? result : undefined;
+}
+
+function sanitizeActivityHistory(
+  raw: unknown
+): ItemActivityEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const parsed: ItemActivityEntry[] = [];
+  const seenIds = new Set<string>();
+
+  for (let idx = 0; idx < raw.length; idx += 1) {
+    const item = raw[idx];
+    if (!isPlainRecord(item)) continue;
+    const entryType: ItemActivityEntryType | null =
+      item.entryType === "comment"
+        ? "comment"
+        : item.entryType === "log"
+          ? "log"
+          : null;
+    if (!entryType) continue;
+
+    const createdAt = safeOptionalIsoTimestamp(item.createdAt);
+    if (!createdAt) continue;
+
+    const rawMessage =
+      typeof item.message === "string"
+        ? item.message
+            .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+            .trim()
+            .slice(0, 500)
+        : "";
+    if (!rawMessage) continue;
+
+    const rawActorId =
+      typeof item.actorId === "string"
+        ? item.actorId.replace(CONTROL_CHARS_RE, "").trim().slice(0, 80)
+        : "";
+    if (!rawActorId || FORBIDDEN_KEYS.has(rawActorId)) continue;
+
+    const actorName = safeOptionalAuthorName(item.actorName) ?? "Colaborador";
+    const id = safeId(item.id, "act", idx).slice(0, 80);
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    parsed.push({
+      id,
+      actorId: rawActorId,
+      actorName,
+      entryType,
+      message: rawMessage,
+      createdAt,
+    });
+  }
+
+  if (parsed.length === 0) return undefined;
+  parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return parsed.slice(0, MAX_ITEM_ACTIVITY_ENTRIES);
 }
 
 export function isValidAppState(candidate: unknown): candidate is Partial<AppState> {
@@ -301,6 +386,8 @@ export function migrateState(raw: Partial<AppState>): AppState {
         safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
       updatedByName: safeOptionalAuthorName(entry.updatedByName),
       updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
+      assignees: sanitizeAssignees(entry.assignees),
+      activityHistory: sanitizeActivityHistory(entry.activityHistory),
     };
   });
 
@@ -372,6 +459,8 @@ export function migrateState(raw: Partial<AppState>): AppState {
       googleEventId,
       updatedByName: safeOptionalAuthorName(entry.updatedByName),
       updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
+      assignees: sanitizeAssignees(entry.assignees),
+      activityHistory: sanitizeActivityHistory(entry.activityHistory),
     };
   });
 

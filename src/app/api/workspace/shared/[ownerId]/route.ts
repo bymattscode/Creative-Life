@@ -21,7 +21,30 @@ import {
 const MAX_SHARED_PAYLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_TASKS_COUNT = 5000;
 const MAX_COLLECTION_COUNT = 1000;
+const MAX_ASSIGNEES_PER_ITEM = 20;
+const MAX_ACTIVITY_HISTORY_PER_ITEM = 100;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function exceedsPerItemCollaborativeLimits(items: unknown): boolean {
+  if (!Array.isArray(items)) return false;
+  for (const item of items) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    if (
+      Array.isArray(record.assignees) &&
+      record.assignees.length > MAX_ASSIGNEES_PER_ITEM
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(record.activityHistory) &&
+      record.activityHistory.length > MAX_ACTIVITY_HISTORY_PER_ITEM
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function exceedsCollectionLimits(rawState: Record<string, unknown>): boolean {
   if (Array.isArray(rawState.tasks) && rawState.tasks.length > MAX_TASKS_COUNT) {
@@ -45,6 +68,14 @@ function exceedsCollectionLimits(rawState: Record<string, unknown>): boolean {
       return true;
     }
   }
+
+  if (
+    exceedsPerItemCollaborativeLimits(rawState.tasks) ||
+    exceedsPerItemCollaborativeLimits(rawState.contentItems)
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -322,11 +353,19 @@ export async function PUT(
       );
     }
 
-    const { data: currentRow, error: readErr } = await admin
-      .from("user_workspace")
-      .select("state")
-      .eq("user_id", ownerId)
-      .maybeSingle();
+    const [{ data: currentRow, error: readErr }, { data: acceptedShares }] =
+      await Promise.all([
+        admin
+          .from("user_workspace")
+          .select("state")
+          .eq("user_id", ownerId)
+          .maybeSingle(),
+        admin
+          .from("workspace_shares")
+          .select("member_id, allowed_modules")
+          .eq("owner_id", ownerId)
+          .eq("status", "accepted"),
+      ]);
 
     if (readErr && readErr.code !== "PGRST116") {
       console.error("[Shared Workspace PUT] Falha ao ler workspace do dono:", {
@@ -336,6 +375,45 @@ export async function PUT(
         { ok: false, error: "Não foi possível carregar dados atuais do espaço." },
         500
       );
+    }
+
+    const weekMemberIds = new Set<string>([ownerId]);
+    const contentMemberIds = new Set<string>([ownerId]);
+    const participantIdsToResolve = new Set<string>([ownerId, auth.user.id]);
+
+    if (Array.isArray(acceptedShares)) {
+      for (const row of acceptedShares) {
+        const memberId =
+          typeof row.member_id === "string" ? row.member_id.trim() : "";
+        if (!memberId || !isValidUuid(memberId)) continue;
+        const memberModules = sanitizeAllowedModules(row.allowed_modules);
+        if (memberModules.includes("week")) {
+          weekMemberIds.add(memberId);
+          participantIdsToResolve.add(memberId);
+        }
+        if (memberModules.includes("content")) {
+          contentMemberIds.add(memberId);
+          participantIdsToResolve.add(memberId);
+        }
+      }
+    }
+
+    const profileMap = await resolveUserDisplayProfiles(
+      admin,
+      Array.from(participantIdsToResolve)
+    );
+    const editorName = profileMap.get(auth.user.id)?.name ?? "Colaborador";
+
+    const weekParticipantsMap = new Map<string, string>();
+    for (const pid of weekMemberIds) {
+      const resolvedName = profileMap.get(pid)?.name;
+      if (resolvedName) weekParticipantsMap.set(pid, resolvedName);
+    }
+
+    const contentParticipantsMap = new Map<string, string>();
+    for (const pid of contentMemberIds) {
+      const resolvedName = profileMap.get(pid)?.name;
+      if (resolvedName) contentParticipantsMap.set(pid, resolvedName);
     }
 
     const currentOwnerState: AppState =
@@ -348,7 +426,17 @@ export async function PUT(
     const mergedState = mergeAllowedWorkspaceState(
       currentOwnerState,
       rawIncomingState as Partial<AppState>,
-      allowedModules
+      allowedModules,
+      {
+        editorActor: {
+          id: auth.user.id,
+          name: editorName,
+        },
+        authorizedParticipantsByModule: {
+          week: weekParticipantsMap,
+          content: contentParticipantsMap,
+        },
+      }
     );
 
     const updatedAt = new Date().toISOString();

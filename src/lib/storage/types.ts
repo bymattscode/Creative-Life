@@ -57,6 +57,22 @@ export interface TaskRecurrence {
   daysOfWeek?: number[];
 }
 
+export interface CollaborativeAssignee {
+  id: string;
+  name: string;
+}
+
+export type ItemActivityEntryType = "log" | "comment";
+
+export interface ItemActivityEntry {
+  id: string;
+  actorId: string;
+  actorName: string;
+  entryType: ItemActivityEntryType;
+  message: string;
+  createdAt: string;
+}
+
 export interface TaskItem {
   id: string;
   title: string;
@@ -73,6 +89,8 @@ export interface TaskItem {
   googleEventId?: string;
   updatedByName?: string;
   updatedAt?: string;
+  assignees?: CollaborativeAssignee[];
+  activityHistory?: ItemActivityEntry[];
 }
 
 export interface RoutineBlock {
@@ -247,6 +265,8 @@ export interface ContentItem {
   createdAt: string;
   updatedByName?: string;
   updatedAt?: string;
+  assignees?: CollaborativeAssignee[];
+  activityHistory?: ItemActivityEntry[];
 }
 
 export interface AppState {

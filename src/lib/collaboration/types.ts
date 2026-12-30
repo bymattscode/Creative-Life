@@ -18,7 +18,8 @@ export type ActivityAction =
   | "completed"
   | "deleted"
   | "moved"
-  | "joined";
+  | "joined"
+  | "commented";
 
 export const SHAREABLE_MODULE_LABELS: Record<ShareableModuleId, string> = {
   week: "Agenda",
@@ -52,6 +53,14 @@ export interface WorkspaceShareItem {
   updatedAt: string;
 }
 
+export interface WorkspaceParticipant {
+  id: string;
+  name: string;
+  initials: string;
+  role: "owner" | "editor" | "viewer";
+  allowedModules: ShareableModuleId[];
+}
+
 export interface SharedWorkspaceSummary {
   shareId: string;
   ownerId: string;
@@ -61,6 +70,7 @@ export interface SharedWorkspaceSummary {
   allowedModules: ShareableModuleId[];
   joinedAt: string;
   realtimeTopic?: string;
+  participants?: WorkspaceParticipant[];
 }
 
 export interface PendingInviteForMe {
@@ -90,6 +100,9 @@ export interface ActivityLogEntry {
   module: ShareableModuleId | "workspace";
   action: ActivityAction;
   entityTitle: string;
+  entityId?: string | null;
+  entryType?: "log" | "comment";
+  details?: string | null;
   createdAt: string;
 }
 

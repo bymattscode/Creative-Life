@@ -18,6 +18,8 @@ import {
   isValidActivityAction,
   isValidUuid,
   resolveUserDisplayProfiles,
+  sanitizeActivityDetails,
+  sanitizeActivityEntityId,
   sanitizeAllowedModules,
   sanitizeEntityTitle,
 } from "@/lib/collaboration/server";
@@ -30,11 +32,39 @@ interface RawActivityRow {
   module: string;
   action: string;
   entity_title: string;
+  entity_id?: string | null;
+  entry_type?: string | null;
+  details?: string | null;
   created_at: string;
 }
 
+const BASE_ACTIVITY_COLUMNS =
+  "id, workspace_owner_id, actor_id, actor_name, module, action, entity_title, created_at";
+const EXTENDED_ACTIVITY_COLUMNS =
+  "id, workspace_owner_id, actor_id, actor_name, module, action, entity_title, entity_id, entry_type, details, created_at";
+
 function isMissingTableError(code: string | undefined): boolean {
   return code === "PGRST205" || code === "42P01";
+}
+
+function isMissingColumnError(code: string | undefined): boolean {
+  return code === "42703" || code === "PGRST204";
+}
+
+function mapRawActivityRow(row: RawActivityRow): ActivityLogEntry {
+  return {
+    id: row.id,
+    workspaceOwnerId: row.workspace_owner_id,
+    actorId: row.actor_id,
+    actorName: row.actor_name,
+    module: isValidShareableModule(row.module) ? row.module : "workspace",
+    action: isValidActivityAction(row.action) ? row.action : "updated",
+    entityTitle: row.entity_title,
+    entityId: typeof row.entity_id === "string" ? row.entity_id : null,
+    entryType: row.entry_type === "comment" ? "comment" : "log",
+    details: typeof row.details === "string" ? row.details : null,
+    createdAt: row.created_at,
+  };
 }
 
 export async function GET(request: Request) {
@@ -118,12 +148,10 @@ export async function GET(request: Request) {
       Date.now() - 372 * 24 * 60 * 60 * 1000
     ).toISOString();
 
-    const [logsRes, acceptedSharesRes] = await Promise.all([
+    const [extendedLogsRes, acceptedSharesRes] = await Promise.all([
       admin
         .from("workspace_activity_log")
-        .select(
-          "id, workspace_owner_id, actor_id, actor_name, module, action, entity_title, created_at"
-        )
+        .select(EXTENDED_ACTIVITY_COLUMNS)
         .eq("workspace_owner_id", targetOwnerId)
         .gte("created_at", sinceIso)
         .order("created_at", { ascending: false })
@@ -135,16 +163,32 @@ export async function GET(request: Request) {
         .eq("status", "accepted"),
     ]);
 
-    if (isMissingTableError(logsRes.error?.code)) {
+    let logsData: RawActivityRow[] | null =
+      (extendedLogsRes.data as RawActivityRow[] | null) ?? null;
+    let logsError = extendedLogsRes.error;
+
+    if (isMissingColumnError(logsError?.code)) {
+      const fallbackRes = await admin
+        .from("workspace_activity_log")
+        .select(BASE_ACTIVITY_COLUMNS)
+        .eq("workspace_owner_id", targetOwnerId)
+        .gte("created_at", sinceIso)
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      logsData = (fallbackRes.data as RawActivityRow[] | null) ?? null;
+      logsError = fallbackRes.error;
+    }
+
+    if (isMissingTableError(logsError?.code)) {
       return jsonNoStore(
         { ok: true, entries: [], actorDailyCounts: {}, actors: [] },
         200
       );
     }
 
-    if (logsRes.error) {
+    if (logsError) {
       console.error("[Activity GET] Falha ao ler atividade:", {
-        code: logsRes.error.code,
+        code: logsError.code,
       });
       return jsonNoStore(
         { ok: false, error: "Não foi possível carregar o histórico." },
@@ -152,21 +196,14 @@ export async function GET(request: Request) {
       );
     }
 
-    const rawRows = (logsRes.data ?? []) as RawActivityRow[];
+    const rawRows = logsData ?? [];
     const visibleRows = memberAllowedSet
       ? rawRows.filter((r) => memberAllowedSet!.has(r.module))
       : rawRows;
 
-    const entries: ActivityLogEntry[] = visibleRows.slice(0, 50).map((row) => ({
-      id: row.id,
-      workspaceOwnerId: row.workspace_owner_id,
-      actorId: row.actor_id,
-      actorName: row.actor_name,
-      module: isValidShareableModule(row.module) ? row.module : "workspace",
-      action: isValidActivityAction(row.action) ? row.action : "updated",
-      entityTitle: row.entity_title,
-      createdAt: row.created_at,
-    }));
+    const entries: ActivityLogEntry[] = visibleRows
+      .slice(0, 50)
+      .map(mapRawActivityRow);
 
     const actorDailyCounts: Record<string, Record<string, number>> = {};
     const actorIdsSet = new Set<string>([targetOwnerId]);
@@ -318,6 +355,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const entityId = sanitizeActivityEntityId(payload.entityId);
+    const entryType: "log" | "comment" =
+      payload.entryType === "comment" || payload.action === "commented"
+        ? "comment"
+        : "log";
+    const details = sanitizeActivityDetails(payload.details);
+
+    if (entryType === "comment" && !details) {
+      return jsonNoStore(
+        { ok: false, error: "Texto do comentário ausente." },
+        400
+      );
+    }
+
     const admin = createAdminSupabaseClient();
     if (!admin) {
       return jsonNoStore(
@@ -364,23 +415,43 @@ export async function POST(request: Request) {
     const actorName = profileMap.get(auth.user.id)?.name ?? "Colaborador";
     const nowIso = new Date().toISOString();
 
-    const { data: inserted, error: insertErr } = await admin
+    const baseInsert = {
+      workspace_owner_id: rawOwnerId,
+      actor_id: auth.user.id,
+      actor_name: actorName,
+      module: targetModule,
+      action: payload.action,
+      entity_title: entityTitle,
+      created_at: nowIso,
+    };
+
+    const extendedInsertRes = await admin
       .from("workspace_activity_log")
       .insert({
-        workspace_owner_id: rawOwnerId,
-        actor_id: auth.user.id,
-        actor_name: actorName,
-        module: targetModule,
-        action: payload.action,
-        entity_title: entityTitle,
-        created_at: nowIso,
+        ...baseInsert,
+        entity_id: entityId,
+        entry_type: entryType,
+        details,
       })
-      .select(
-        "id, workspace_owner_id, actor_id, actor_name, module, action, entity_title, created_at"
-      )
+      .select(EXTENDED_ACTIVITY_COLUMNS)
       .single();
 
-    if (insertErr || !inserted) {
+    let insertedRow =
+      (extendedInsertRes.data as RawActivityRow | null) ?? null;
+    let insertErr = extendedInsertRes.error;
+
+    if (isMissingColumnError(insertErr?.code)) {
+      const fallbackInsertRes = await admin
+        .from("workspace_activity_log")
+        .insert(baseInsert)
+        .select(BASE_ACTIVITY_COLUMNS)
+        .single();
+      insertedRow =
+        (fallbackInsertRes.data as RawActivityRow | null) ?? null;
+      insertErr = fallbackInsertRes.error;
+    }
+
+    if (insertErr || !insertedRow) {
       if (isMissingTableError(insertErr?.code)) {
         return jsonNoStore({ ok: true, entry: null }, 200);
       }
@@ -393,16 +464,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const row = inserted as RawActivityRow;
+    const mapped = mapRawActivityRow(insertedRow);
     const entry: ActivityLogEntry = {
-      id: row.id,
-      workspaceOwnerId: row.workspace_owner_id,
-      actorId: row.actor_id,
-      actorName: row.actor_name,
-      module: isValidShareableModule(row.module) ? row.module : "workspace",
-      action: isValidActivityAction(row.action) ? row.action : "updated",
-      entityTitle: row.entity_title,
-      createdAt: row.created_at,
+      ...mapped,
+      entityId: mapped.entityId ?? entityId,
+      entryType: insertedRow.entry_type ? mapped.entryType : entryType,
+      details: mapped.details ?? details,
     };
 
     return jsonNoStore({ ok: true, entry }, 201);

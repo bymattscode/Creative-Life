@@ -13,9 +13,11 @@ import {
   type SharedWorkspaceSummary,
   type ShareRole,
   type ShareStatus,
+  type WorkspaceParticipant,
   type WorkspaceShareItem,
 } from "@/lib/collaboration/types";
 import {
+  computeParticipantInitials,
   computeRealtimeRoomTopic,
   maskEmail,
   normalizeEmail,
@@ -159,36 +161,70 @@ export async function GET(request: Request) {
     const memberRows = (memberRes.data ?? []) as RawShareRow[];
     const pendingRows = (pendingEmailRes.data ?? []) as RawShareRow[];
 
+    const sharedOwnerIds = Array.from(
+      new Set(memberRows.map((row) => row.owner_id))
+    );
+
+    interface AcceptedPeerRow {
+      id: string;
+      owner_id: string;
+      member_id: string | null;
+      role: string;
+      allowed_modules: string[] | null;
+    }
+
+    const acceptedShareIdsByOwner = new Map<string, string[]>();
+    const acceptedPeersByOwner = new Map<string, AcceptedPeerRow[]>();
+
+    if (sharedOwnerIds.length > 0) {
+      const { data: sharedOwnerAcceptedRows } = await admin
+        .from("workspace_shares")
+        .select("id, owner_id, member_id, role, allowed_modules")
+        .in("owner_id", sharedOwnerIds)
+        .eq("status", "accepted");
+
+      if (Array.isArray(sharedOwnerAcceptedRows)) {
+        for (const r of sharedOwnerAcceptedRows as AcceptedPeerRow[]) {
+          const oid = typeof r.owner_id === "string" ? r.owner_id : "";
+          const sid = typeof r.id === "string" ? r.id : "";
+          if (!oid || !sid) continue;
+          const idList = acceptedShareIdsByOwner.get(oid) ?? [];
+          idList.push(sid);
+          acceptedShareIdsByOwner.set(oid, idList);
+
+          const peerList = acceptedPeersByOwner.get(oid) ?? [];
+          peerList.push(r);
+          acceptedPeersByOwner.set(oid, peerList);
+        }
+      }
+    }
+
+    const callerAllowedSetByOwner = new Map<string, Set<string>>();
+    for (const row of memberRows) {
+      const mods = sanitizeAllowedModules(row.allowed_modules);
+      const set = callerAllowedSetByOwner.get(row.owner_id) ?? new Set<string>();
+      for (const m of mods) set.add(m);
+      callerAllowedSetByOwner.set(row.owner_id, set);
+    }
+
     const userIdsToResolve: string[] = [userId];
     for (const row of [...ownedRows, ...memberRows, ...pendingRows]) {
       userIdsToResolve.push(row.owner_id);
       if (row.member_id) userIdsToResolve.push(row.member_id);
     }
-
-    const profileMap = await resolveUserDisplayProfiles(admin, userIdsToResolve);
-
-    const sharedOwnerIds = Array.from(
-      new Set(memberRows.map((row) => row.owner_id))
-    );
-    const acceptedShareIdsByOwner = new Map<string, string[]>();
-    if (sharedOwnerIds.length > 0) {
-      const { data: sharedOwnerAcceptedRows } = await admin
-        .from("workspace_shares")
-        .select("id, owner_id")
-        .in("owner_id", sharedOwnerIds)
-        .eq("status", "accepted");
-
-      if (Array.isArray(sharedOwnerAcceptedRows)) {
-        for (const r of sharedOwnerAcceptedRows) {
-          const oid = typeof r.owner_id === "string" ? r.owner_id : "";
-          const sid = typeof r.id === "string" ? r.id : "";
-          if (!oid || !sid) continue;
-          const list = acceptedShareIdsByOwner.get(oid) ?? [];
-          list.push(sid);
-          acceptedShareIdsByOwner.set(oid, list);
+    for (const [oid, peerList] of acceptedPeersByOwner.entries()) {
+      const callerSet = callerAllowedSetByOwner.get(oid);
+      if (!callerSet || callerSet.size === 0) continue;
+      for (const peer of peerList) {
+        if (!peer.member_id) continue;
+        const peerMods = sanitizeAllowedModules(peer.allowed_modules);
+        if (peerMods.some((mod) => callerSet.has(mod))) {
+          userIdsToResolve.push(peer.member_id);
         }
       }
     }
+
+    const profileMap = await resolveUserDisplayProfiles(admin, userIdsToResolve);
 
     const myAcceptedShareIds = ownedRows
       .filter((row) => row.status === "accepted")
@@ -219,18 +255,59 @@ export async function GET(request: Request) {
 
     const sharedWithMe: SharedWorkspaceSummary[] = memberRows.map((row) => {
       const ownerInfo = profileMap.get(row.owner_id);
+      const ownerName = ownerInfo?.name ?? "Espaço compartilhado";
+      const callerAllowedModules = sanitizeAllowedModules(row.allowed_modules);
+      const callerAllowedSet = new Set(callerAllowedModules);
       const ownerAcceptedIds = acceptedShareIdsByOwner.get(row.owner_id) ?? [
         row.id,
       ];
+
+      // Build participants filtered strictly by intersection with caller's allowed_modules
+      const participants: WorkspaceParticipant[] = [
+        {
+          id: row.owner_id,
+          name: ownerName,
+          initials: computeParticipantInitials(ownerName),
+          role: "owner",
+          allowedModules: [...callerAllowedModules],
+        },
+      ];
+      const seenParticipantIds = new Set<string>([row.owner_id]);
+
+      const peerRows = acceptedPeersByOwner.get(row.owner_id) ?? [];
+      for (const peer of peerRows) {
+        const peerMemberId =
+          typeof peer.member_id === "string" ? peer.member_id.trim() : "";
+        if (!peerMemberId || seenParticipantIds.has(peerMemberId)) continue;
+
+        const peerAllowed = sanitizeAllowedModules(peer.allowed_modules);
+        const intersected = peerAllowed.filter((mod) =>
+          callerAllowedSet.has(mod)
+        );
+        if (intersected.length === 0) continue;
+
+        seenParticipantIds.add(peerMemberId);
+        const peerInfo = profileMap.get(peerMemberId);
+        const peerName = peerInfo?.name ?? "Colaborador";
+        participants.push({
+          id: peerMemberId,
+          name: peerName,
+          initials: computeParticipantInitials(peerName),
+          role: isValidShareRole(peer.role) ? peer.role : "viewer",
+          allowedModules: intersected,
+        });
+      }
+
       return {
         shareId: row.id,
         ownerId: row.owner_id,
-        ownerName: ownerInfo?.name ?? "Espaço compartilhado",
+        ownerName,
         ownerEmail: maskEmail(ownerInfo?.email),
         role: isValidShareRole(row.role) ? row.role : "viewer",
-        allowedModules: sanitizeAllowedModules(row.allowed_modules),
+        allowedModules: callerAllowedModules,
         joinedAt: row.updated_at || row.created_at,
         realtimeTopic: computeRealtimeRoomTopic(row.owner_id, ownerAcceptedIds),
+        participants,
       };
     });
 

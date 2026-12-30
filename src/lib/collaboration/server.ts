@@ -2,7 +2,15 @@ import { createHmac } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createEmptyState } from "@/lib/storage/demo-data";
 import { migrateState } from "@/lib/storage/local-storage-repo";
-import type { AppState } from "@/lib/storage/types";
+import type {
+  AppState,
+  CollaborativeAssignee,
+  ContentItem,
+  Goal2027,
+  ItemActivityEntry,
+  NoteItem,
+  TaskItem,
+} from "@/lib/storage/types";
 import {
   isValidShareableModule,
   SHAREABLE_MODULES,
@@ -23,6 +31,7 @@ const VALID_ACTIONS = new Set<ActivityAction>([
   "deleted",
   "moved",
   "joined",
+  "commented",
 ]);
 
 export function isValidUuid(raw: unknown): raw is string {
@@ -86,6 +95,30 @@ export function sanitizeEntityTitle(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const cleaned = raw.replace(CONTROL_AND_BIDI_RE, "").replace(/\s+/g, " ").trim();
   return cleaned.slice(0, 160);
+}
+
+export function sanitizeActivityEntityId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.replace(CONTROL_AND_BIDI_RE, "").trim();
+  if (!cleaned) return null;
+  return cleaned.slice(0, 80);
+}
+
+export function sanitizeActivityDetails(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.slice(0, 500);
+}
+
+export function computeParticipantInitials(name: string): string {
+  const clean = name.trim();
+  if (!clean) return "CL";
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export function getClientIpFromRequest(request: Request): string {
@@ -302,37 +335,279 @@ export function pickAllowedWorkspaceState(
   };
 }
 
+export interface MergeWorkspaceSecurityOptions {
+  editorActor?: {
+    id: string;
+    name: string;
+  };
+  authorizedParticipantsByModule?: {
+    week?: Map<string, string>;
+    content?: Map<string, string>;
+  };
+}
+
+const MAX_CANONICAL_ASSIGNEES = 20;
+const MAX_CANONICAL_HISTORY = 100;
+
+function mergeImmutableActivityHistory(
+  existingHistory: ItemActivityEntry[] | undefined,
+  incomingHistory: ItemActivityEntry[] | undefined,
+  editorActor?: { id: string; name: string }
+): ItemActivityEntry[] | undefined {
+  const existingList = Array.isArray(existingHistory) ? existingHistory : [];
+  const incomingList = Array.isArray(incomingHistory) ? incomingHistory : [];
+
+  const existingIds = new Set<string>();
+  const preserved: ItemActivityEntry[] = [];
+  for (const entry of existingList) {
+    if (!entry?.id || existingIds.has(entry.id)) continue;
+    existingIds.add(entry.id);
+    preserved.push(entry);
+  }
+
+  const additions: ItemActivityEntry[] = [];
+  const seenNewIds = new Set<string>();
+  for (const entry of incomingList) {
+    if (!entry?.id || existingIds.has(entry.id) || seenNewIds.has(entry.id)) {
+      continue;
+    }
+    seenNewIds.add(entry.id);
+    additions.push(
+      editorActor
+        ? {
+            ...entry,
+            actorId: editorActor.id,
+            actorName: sanitizeActorName(editorActor.name, "Colaborador"),
+          }
+        : entry
+    );
+  }
+
+  const combined = [...additions, ...preserved];
+  if (combined.length === 0) return undefined;
+  combined.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return combined.slice(0, MAX_CANONICAL_HISTORY);
+}
+
+function canonicalizeAssignees(
+  incomingAssignees: CollaborativeAssignee[] | undefined,
+  existingAssignees: CollaborativeAssignee[] | undefined,
+  authorizedMap?: Map<string, string>
+): CollaborativeAssignee[] | undefined {
+  if (!Array.isArray(incomingAssignees) || incomingAssignees.length === 0) {
+    return undefined;
+  }
+
+  const existingMap = new Map<string, string>(
+    (existingAssignees ?? []).map((a) => [a.id, a.name])
+  );
+  const seen = new Set<string>();
+  const result: CollaborativeAssignee[] = [];
+
+  for (const candidate of incomingAssignees) {
+    if (result.length >= MAX_CANONICAL_ASSIGNEES) break;
+    if (!candidate?.id || seen.has(candidate.id)) continue;
+
+    if (authorizedMap) {
+      const canonicalName = authorizedMap.get(candidate.id);
+      if (canonicalName) {
+        seen.add(candidate.id);
+        result.push({ id: candidate.id, name: canonicalName });
+        continue;
+      }
+      const preservedExMemberName = existingMap.get(candidate.id);
+      if (preservedExMemberName) {
+        seen.add(candidate.id);
+        result.push({ id: candidate.id, name: preservedExMemberName });
+      }
+      continue;
+    }
+
+    seen.add(candidate.id);
+    result.push({
+      id: candidate.id,
+      name: sanitizeActorName(candidate.name, "Colaborador"),
+    });
+  }
+
+  return result.length > 0 ? result : undefined;
+}
+
+function taskSemanticSignature(task: TaskItem): string {
+  const rest = { ...task };
+  delete rest.updatedByName;
+  delete rest.updatedAt;
+  delete rest.googleEventId;
+  return JSON.stringify(rest);
+}
+
+function contentSemanticSignature(item: ContentItem): string {
+  const rest = { ...item };
+  delete rest.updatedByName;
+  delete rest.updatedAt;
+  return JSON.stringify(rest);
+}
+
+function goalSemanticSignature(goal: Goal2027): string {
+  const rest = { ...goal };
+  delete rest.updatedByName;
+  delete rest.updatedAt;
+  return JSON.stringify(rest);
+}
+
+function noteSemanticSignature(note: NoteItem): string {
+  const { updatedByName: _u, updatedAt: _ua, ...rest } = note;
+  void _u;
+  void _ua;
+  return JSON.stringify(rest);
+}
+
 /**
  * Merges ONLY allowed module slices from incomingState into the owner's latest AppState.
  * Never mutates owner's profile or any non-authorized modules.
+ * Enforces append-only immutable activityHistory, server-derived authorship, and canonical assignees.
  */
 export function mergeAllowedWorkspaceState(
   currentOwnerState: AppState,
   incomingRawState: Partial<AppState>,
-  allowedModules: ShareableModuleId[]
+  allowedModules: ShareableModuleId[],
+  security?: MergeWorkspaceSecurityOptions
 ): AppState {
   const normalizedIncoming = migrateState(incomingRawState);
   const allowed = new Set<ShareableModuleId>(allowedModules);
+  const editorActor = security?.editorActor
+    ? {
+        id: security.editorActor.id,
+        name: sanitizeActorName(security.editorActor.name, "Colaborador"),
+      }
+    : undefined;
 
-  const existingGoogleEventIds = new Map<string, string>();
+  const existingTasksById = new Map<string, TaskItem>();
   for (const task of currentOwnerState.tasks) {
-    if (task.googleEventId) {
-      existingGoogleEventIds.set(task.id, task.googleEventId);
-    }
+    existingTasksById.set(task.id, task);
   }
 
+  const weekParticipants = security?.authorizedParticipantsByModule?.week;
   const mergedTasks = allowed.has("week")
     ? normalizedIncoming.tasks.map((task) => {
-        const preservedEventId = existingGoogleEventIds.get(task.id);
-        const nextTask = { ...task };
-        if (preservedEventId) {
-          nextTask.googleEventId = preservedEventId;
+        const prevTask = existingTasksById.get(task.id);
+        const nextTask: TaskItem = {
+          ...task,
+          assignees: canonicalizeAssignees(
+            task.assignees,
+            prevTask?.assignees,
+            weekParticipants
+          ),
+          activityHistory: mergeImmutableActivityHistory(
+            prevTask?.activityHistory,
+            task.activityHistory,
+            editorActor
+          ),
+        };
+
+        if (prevTask?.googleEventId) {
+          nextTask.googleEventId = prevTask.googleEventId;
         } else {
           delete nextTask.googleEventId;
         }
+
+        if (editorActor) {
+          const changed =
+            !prevTask ||
+            taskSemanticSignature(prevTask) !== taskSemanticSignature(nextTask);
+          if (changed) {
+            nextTask.updatedByName = editorActor.name;
+          } else {
+            nextTask.updatedByName = prevTask.updatedByName;
+            nextTask.updatedAt = prevTask.updatedAt;
+          }
+        }
+
         return nextTask;
       })
     : currentOwnerState.tasks;
+
+  const existingContentById = new Map<string, ContentItem>();
+  for (const item of currentOwnerState.contentItems) {
+    existingContentById.set(item.id, item);
+  }
+
+  const contentParticipants = security?.authorizedParticipantsByModule?.content;
+  const mergedContent = allowed.has("content")
+    ? normalizedIncoming.contentItems.map((item) => {
+        const prevItem = existingContentById.get(item.id);
+        const nextItem: ContentItem = {
+          ...item,
+          assignees: canonicalizeAssignees(
+            item.assignees,
+            prevItem?.assignees,
+            contentParticipants
+          ),
+          activityHistory: mergeImmutableActivityHistory(
+            prevItem?.activityHistory,
+            item.activityHistory,
+            editorActor
+          ),
+        };
+
+        if (editorActor) {
+          const changed =
+            !prevItem ||
+            contentSemanticSignature(prevItem) !==
+              contentSemanticSignature(nextItem);
+          if (changed) {
+            nextItem.updatedByName = editorActor.name;
+          } else {
+            nextItem.updatedByName = prevItem.updatedByName;
+            nextItem.updatedAt = prevItem.updatedAt;
+          }
+        }
+
+        return nextItem;
+      })
+    : currentOwnerState.contentItems;
+
+  const existingGoalsById = new Map<string, Goal2027>(
+    currentOwnerState.goals.map((g) => [g.id, g])
+  );
+  const mergedGoals = allowed.has("goals")
+    ? normalizedIncoming.goals.map((goal) => {
+        if (!editorActor) return goal;
+        const prevGoal = existingGoalsById.get(goal.id);
+        const changed =
+          !prevGoal ||
+          goalSemanticSignature(prevGoal) !== goalSemanticSignature(goal);
+        if (changed) {
+          return { ...goal, updatedByName: editorActor.name };
+        }
+        return {
+          ...goal,
+          updatedByName: prevGoal.updatedByName,
+          updatedAt: prevGoal.updatedAt,
+        };
+      })
+    : currentOwnerState.goals;
+
+  const existingNotesById = new Map<string, NoteItem>(
+    currentOwnerState.notes.map((n) => [n.id, n])
+  );
+  const mergedNotes = allowed.has("notes")
+    ? normalizedIncoming.notes.map((note) => {
+        if (!editorActor) return note;
+        const prevNote = existingNotesById.get(note.id);
+        const changed =
+          !prevNote ||
+          noteSemanticSignature(prevNote) !== noteSemanticSignature(note);
+        if (changed) {
+          return { ...note, updatedByName: editorActor.name };
+        }
+        return {
+          ...note,
+          updatedByName: prevNote.updatedByName,
+          updatedAt: prevNote.updatedAt,
+        };
+      })
+    : currentOwnerState.notes;
 
   return {
     ...currentOwnerState,
@@ -354,21 +629,15 @@ export function mergeAllowedWorkspaceState(
     goalCategories: allowed.has("goals")
       ? normalizedIncoming.goalCategories
       : currentOwnerState.goalCategories,
-    goals: allowed.has("goals")
-      ? normalizedIncoming.goals
-      : currentOwnerState.goals,
+    goals: mergedGoals,
     books: allowed.has("reading")
       ? normalizedIncoming.books
       : currentOwnerState.books,
     quotes: allowed.has("reading")
       ? normalizedIncoming.quotes
       : currentOwnerState.quotes,
-    notes: allowed.has("notes")
-      ? normalizedIncoming.notes
-      : currentOwnerState.notes,
-    contentItems: allowed.has("content")
-      ? normalizedIncoming.contentItems
-      : currentOwnerState.contentItems,
+    notes: mergedNotes,
+    contentItems: mergedContent,
   };
 }
 

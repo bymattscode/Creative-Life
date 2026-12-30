@@ -975,7 +975,7 @@ export function GoalsModule() {
   const {
     state,
     todayKey,
-    hasCollaborators,
+    isCollaborativeSpace,
     isReadOnly,
     addGoalCategory,
     updateGoalCategory,
@@ -1484,7 +1484,7 @@ export function GoalsModule() {
                       </p>
                     )}
 
-                    {hasCollaborators && goal.updatedByName && (
+                    {isCollaborativeSpace && goal.updatedByName && (
                       <p className="mt-1.5 text-[10px] text-[var(--text-secondary)]">
                         Editado por {goal.updatedByName}
                       </p>

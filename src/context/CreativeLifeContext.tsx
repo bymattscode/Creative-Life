@@ -31,7 +31,9 @@ import {
   type ActorSummary,
   type OnlinePeer,
   type PendingInviteForMe,
+  type ShareableModuleId,
   type SharedWorkspaceSummary,
+  type WorkspaceParticipant,
   type WorkspaceShareItem,
 } from "@/lib/collaboration/types";
 import {
@@ -49,12 +51,15 @@ import {
   type AppState,
   type BookItem,
   type BookQuote,
+  type CollaborativeAssignee,
   type ContentItem,
   type ContentStage,
   type Goal2027,
   type GoalCategoryColor,
   type GoalCategoryItem,
   type HabitDefinition,
+  type ItemActivityEntry,
+  type ItemActivityEntryType,
   type ModuleId,
   type NoteItem,
   type OnboardingPayload,
@@ -91,6 +96,79 @@ function createId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const MAX_ITEM_ASSIGNEES = 20;
+const MAX_ITEM_ACTIVITY_HISTORY = 100;
+const COMMENT_CONTROL_RE =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+const CONTENT_STAGE_LABELS: Record<ContentStage, string> = {
+  idea: "Ideia",
+  script: "Roteiro",
+  production: "Produção",
+  scheduled: "Agendado",
+  posted: "Postado",
+};
+
+function sanitizeAssigneesInput(
+  raw?: CollaborativeAssignee[]
+): CollaborativeAssignee[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const seen = new Set<string>();
+  const cleaned: CollaborativeAssignee[] = [];
+  for (const item of raw) {
+    if (cleaned.length >= MAX_ITEM_ASSIGNEES) break;
+    const id = item?.id?.trim().slice(0, 80) ?? "";
+    const name = item?.name?.trim().slice(0, 80) ?? "";
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    cleaned.push({ id, name });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function diffAssignees(
+  previous?: CollaborativeAssignee[],
+  next?: CollaborativeAssignee[]
+): { added: CollaborativeAssignee[]; removed: CollaborativeAssignee[] } {
+  const prevMap = new Map((previous ?? []).map((a) => [a.id, a]));
+  const nextMap = new Map((next ?? []).map((a) => [a.id, a]));
+
+  const added: CollaborativeAssignee[] = [];
+  const removed: CollaborativeAssignee[] = [];
+
+  for (const [id, person] of nextMap) {
+    if (!prevMap.has(id)) {
+      added.push(person);
+    }
+  }
+  for (const [id, person] of prevMap) {
+    if (!nextMap.has(id)) {
+      removed.push(person);
+    }
+  }
+
+  return { added, removed };
+}
+
+function formatAssigneeNames(list: CollaborativeAssignee[]): string {
+  return list.map((a) => a.name).join(", ");
+}
+
+function prependActivityHistory(
+  existing: ItemActivityEntry[] | undefined,
+  additions: ItemActivityEntry[]
+): ItemActivityEntry[] | undefined {
+  if (additions.length === 0) return existing;
+  return [...additions, ...(existing ?? [])].slice(
+    0,
+    MAX_ITEM_ACTIVITY_HISTORY
+  );
+}
+
+function sanitizeCommentText(raw: string): string {
+  return raw.replace(COMMENT_CONTROL_RE, "").trim().slice(0, 500);
+}
+
 export interface CreativeLifeContextValue {
   state: AppState;
   isHydrated: boolean;
@@ -119,6 +197,10 @@ export interface CreativeLifeContextValue {
   isReadOnly: boolean;
   hasSharedSpaces: boolean;
   hasCollaborators: boolean;
+  isCollaborativeSpace: boolean;
+  getParticipantsForModule: (
+    moduleId: ShareableModuleId
+  ) => WorkspaceParticipant[];
   onlinePeers: OnlinePeer[];
   activityEntries: ActivityLogEntry[];
   actorDailyCounts: Record<string, Record<string, number>>;
@@ -170,12 +252,14 @@ export interface CreativeLifeContextValue {
     startDate?: string;
     checklist?: TaskChecklistItem[];
     recurrence?: TaskRecurrence;
+    assignees?: CollaborativeAssignee[];
   }) => void;
   updateTask: (
     taskId: string,
     patch: Partial<Omit<TaskItem, "id" | "createdAt">>
   ) => void;
   toggleTask: (taskId: string, dateKey?: string) => void;
+  addTaskComment: (taskId: string, text: string) => void;
   deleteTask: (taskId: string) => void;
   rolloverPendingTasksToTomorrow: (fromDateKey?: string) => number;
   addTaskCategory: (input: { name: string; color: TaskTagColor }) => TaskCategoryItem;
@@ -260,6 +344,7 @@ export interface CreativeLifeContextValue {
     targetStage: ContentStage,
     beforeItemId?: string | null
   ) => void;
+  addContentComment: (itemId: string, text: string) => void;
   deleteContentItem: (id: string) => void;
 
   // Account data actions
@@ -527,6 +612,8 @@ export function CreativeLifeProvider({
     isReadOnly,
     hasSharedSpaces,
     hasCollaborators,
+    isCollaborativeSpace,
+    getParticipantsForModule,
     onlinePeers,
     activityEntries,
     actorDailyCounts,
@@ -1799,6 +1886,18 @@ export function CreativeLifeProvider({
     };
   }, [sandboxMode, isSupabaseEnabled, userId, resolvedActorName]);
 
+  const buildActivityEntry = useCallback(
+    (entryType: ItemActivityEntryType, message: string): ItemActivityEntry => ({
+      id: createId("act"),
+      actorId: userId ?? "local",
+      actorName: resolvedActorName,
+      entryType,
+      message,
+      createdAt: new Date().toISOString(),
+    }),
+    [resolvedActorName, userId]
+  );
+
   // Tasks & Categories
   const addTask = useCallback(
     (input: {
@@ -1810,10 +1909,26 @@ export function CreativeLifeProvider({
       startDate?: string;
       checklist?: TaskChecklistItem[];
       recurrence?: TaskRecurrence;
+      assignees?: CollaborativeAssignee[];
     }) => {
       if (isReadOnlyRef.current) return;
       const trimmed = input.title.trim();
       if (!trimmed) return;
+      const cleanAssignees = sanitizeAssigneesInput(input.assignees);
+      const initialHistory = isCollaborativeSpace
+        ? [
+            ...(cleanAssignees
+              ? [
+                  buildActivityEntry(
+                    "log",
+                    `escalou ${formatAssigneeNames(cleanAssignees)} como responsável`
+                  ),
+                ]
+              : []),
+            buildActivityEntry("log", "criou esta tarefa"),
+          ]
+        : undefined;
+
       const newTask: TaskItem = {
         id: createId("task"),
         title: trimmed,
@@ -1827,6 +1942,8 @@ export function CreativeLifeProvider({
         checklist: input.checklist ?? [],
         recurrence: input.recurrence ?? { type: "none" },
         completedDates: [],
+        ...(cleanAssignees ? { assignees: cleanAssignees } : {}),
+        ...(initialHistory ? { activityHistory: initialHistory } : {}),
         ...authorStamp(),
       };
       const hadZeroTasksBefore = latestStateRef.current.tasks.length === 0;
@@ -1840,6 +1957,11 @@ export function CreativeLifeProvider({
         module: "week",
         action: "created",
         entityTitle: trimmed,
+        entityId: newTask.id,
+        entryType: "log",
+        details: cleanAssignees
+          ? `criou esta tarefa e escalou ${formatAssigneeNames(cleanAssignees)}`
+          : "criou esta tarefa",
       });
 
       if (!sandboxMode && hadZeroTasksBefore && typeof window !== "undefined") {
@@ -1859,7 +1981,9 @@ export function CreativeLifeProvider({
     [
       activeModuleState,
       authorStamp,
+      buildActivityEntry,
       commitState,
+      isCollaborativeSpace,
       logActivity,
       sandboxMode,
       userId,
@@ -1871,10 +1995,97 @@ export function CreativeLifeProvider({
       if (isReadOnlyRef.current) return;
       const existing = latestStateRef.current.tasks.find((t) => t.id === taskId);
       const stamp = authorStamp();
+      const normalizedPatch: Partial<Omit<TaskItem, "id" | "createdAt">> = {
+        ...patch,
+      };
+      if (patch.assignees !== undefined) {
+        normalizedPatch.assignees = sanitizeAssigneesInput(patch.assignees);
+      }
+
+      const logMessages: string[] = [];
+      if (isCollaborativeSpace && existing) {
+        if (patch.assignees !== undefined) {
+          const { added, removed } = diffAssignees(
+            existing.assignees,
+            normalizedPatch.assignees
+          );
+          if (added.length > 0) {
+            logMessages.push(
+              `escalou ${formatAssigneeNames(added)} como responsável`
+            );
+          }
+          if (removed.length > 0) {
+            logMessages.push(
+              `removeu ${formatAssigneeNames(removed)} dos responsáveis`
+            );
+          }
+        }
+
+        const dateChanged =
+          (patch.dateKey !== undefined && patch.dateKey !== existing.dateKey) ||
+          (patch.startDate !== undefined &&
+            (patch.startDate || undefined) !== (existing.startDate || undefined));
+        if (dateChanged) {
+          logMessages.push("alterou a data de entrega");
+        }
+
+        const timeChanged =
+          patch.time !== undefined &&
+          (patch.time?.trim() || undefined) !== (existing.time?.trim() || undefined);
+        if (timeChanged) {
+          logMessages.push("alterou o horário");
+        }
+
+        const descriptionChanged =
+          patch.description !== undefined &&
+          (patch.description?.trim() || undefined) !==
+            (existing.description?.trim() || undefined);
+        if (descriptionChanged) {
+          logMessages.push("atualizou a descrição");
+        }
+
+        const checklistChanged =
+          patch.checklist !== undefined &&
+          JSON.stringify(patch.checklist) !==
+            JSON.stringify(existing.checklist ?? []);
+        if (checklistChanged) {
+          logMessages.push("atualizou o checklist");
+        }
+
+        const detailsChanged =
+          (patch.title !== undefined &&
+            patch.title.trim() !== existing.title.trim()) ||
+          (patch.category !== undefined && patch.category !== existing.category) ||
+          (patch.recurrence !== undefined &&
+            JSON.stringify(patch.recurrence) !==
+              JSON.stringify(existing.recurrence ?? { type: "none" }));
+        if (detailsChanged) {
+          logMessages.push("atualizou os detalhes da tarefa");
+        }
+      }
+
+      const logEntries = logMessages.map((msg) =>
+        buildActivityEntry("log", msg)
+      );
+
       commitState((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) =>
-          t.id === taskId ? { ...t, ...patch, ...stamp } : t
+          t.id === taskId
+            ? {
+                ...t,
+                ...normalizedPatch,
+                ...(logEntries.length > 0
+                  ? {
+                      activityHistory: prependActivityHistory(
+                        t.activityHistory,
+                        logEntries
+                      ),
+                    }
+                  : {}),
+                ...stamp,
+              }
+            : t
         ),
       }));
       if (existing) {
@@ -1882,10 +2093,20 @@ export function CreativeLifeProvider({
           module: "week",
           action: "updated",
           entityTitle: (patch.title ?? existing.title).trim() || "Tarefa",
+          entityId: taskId,
+          entryType: "log",
+          details:
+            logMessages.length > 0 ? logMessages.join("; ") : undefined,
         });
       }
     },
-    [authorStamp, commitState, logActivity]
+    [
+      authorStamp,
+      buildActivityEntry,
+      commitState,
+      isCollaborativeSpace,
+      logActivity,
+    ]
   );
 
   const toggleTask = useCallback(
@@ -1902,10 +2123,27 @@ export function CreativeLifeProvider({
           becameCompleted = !existing.completed;
         }
       }
+      const statusMessage = becameCompleted
+        ? "concluiu esta tarefa"
+        : "reabriu esta tarefa";
+      const statusEntry =
+        isCollaborativeSpace && existing
+          ? [buildActivityEntry("log", statusMessage)]
+          : [];
+
       commitState((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) => {
           if (t.id !== taskId) return t;
+          const nextHistory =
+            statusEntry.length > 0
+              ? {
+                  activityHistory: prependActivityHistory(
+                    t.activityHistory,
+                    statusEntry
+                  ),
+                }
+              : {};
           if (t.recurrence && t.recurrence.type !== "none") {
             const dates = t.completedDates ?? [];
             const exists = dates.includes(targetKey);
@@ -1914,10 +2152,11 @@ export function CreativeLifeProvider({
               completedDates: exists
                 ? dates.filter((d) => d !== targetKey)
                 : [...dates, targetKey],
+              ...nextHistory,
               ...stamp,
             };
           }
-          return { ...t, completed: !t.completed, ...stamp };
+          return { ...t, completed: !t.completed, ...nextHistory, ...stamp };
         }),
       }));
       if (existing) {
@@ -1925,10 +2164,58 @@ export function CreativeLifeProvider({
           module: "week",
           action: becameCompleted ? "completed" : "updated",
           entityTitle: existing.title,
+          entityId: taskId,
+          entryType: "log",
+          details: statusMessage,
         });
       }
     },
-    [authorStamp, commitState, logActivity, todayKey]
+    [
+      authorStamp,
+      buildActivityEntry,
+      commitState,
+      isCollaborativeSpace,
+      logActivity,
+      todayKey,
+    ]
+  );
+
+  const addTaskComment = useCallback(
+    (taskId: string, text: string) => {
+      if (isReadOnlyRef.current) return;
+      const clean = sanitizeCommentText(text);
+      if (!clean) return;
+      const existing = latestStateRef.current.tasks.find((t) => t.id === taskId);
+      if (!existing) return;
+
+      const commentEntry = buildActivityEntry("comment", clean);
+      const stamp = authorStamp();
+
+      commitState((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                activityHistory: prependActivityHistory(t.activityHistory, [
+                  commentEntry,
+                ]),
+                ...stamp,
+              }
+            : t
+        ),
+      }));
+
+      logActivity({
+        module: "week",
+        action: "commented",
+        entityTitle: existing.title,
+        entityId: taskId,
+        entryType: "comment",
+        details: clean,
+      });
+    },
+    [authorStamp, buildActivityEntry, commitState, logActivity]
   );
 
   const deleteTask = useCallback(
@@ -2780,11 +3067,28 @@ export function CreativeLifeProvider({
       }
     ) => {
       if (isReadOnlyRef.current) return;
+      const cleanAssignees = sanitizeAssigneesInput(item.assignees);
+      const initialHistory = isCollaborativeSpace
+        ? [
+            ...(cleanAssignees
+              ? [
+                  buildActivityEntry(
+                    "log",
+                    `escalou ${formatAssigneeNames(cleanAssignees)} como responsável`
+                  ),
+                ]
+              : []),
+            buildActivityEntry("log", "criou esta peça"),
+          ]
+        : undefined;
+
       const created: ContentItem = {
         ...item,
         platform: item.platform ?? "instagram",
         id: createId("content"),
         createdAt: new Date().toISOString(),
+        ...(cleanAssignees ? { assignees: cleanAssignees } : { assignees: undefined }),
+        ...(initialHistory ? { activityHistory: initialHistory } : {}),
         ...authorStamp(),
       };
       commitState((prev) => ({
@@ -2795,9 +3099,20 @@ export function CreativeLifeProvider({
         module: "content",
         action: "created",
         entityTitle: created.title,
+        entityId: created.id,
+        entryType: "log",
+        details: cleanAssignees
+          ? `criou esta peça e escalou ${formatAssigneeNames(cleanAssignees)}`
+          : "criou esta peça",
       });
     },
-    [authorStamp, commitState, logActivity]
+    [
+      authorStamp,
+      buildActivityEntry,
+      commitState,
+      isCollaborativeSpace,
+      logActivity,
+    ]
   );
 
   const updateContentItem = useCallback(
@@ -2807,21 +3122,116 @@ export function CreativeLifeProvider({
         (c) => c.id === id
       );
       const stamp = authorStamp();
+      const normalizedPatch: Partial<Omit<ContentItem, "id" | "createdAt">> = {
+        ...patch,
+      };
+      if (patch.assignees !== undefined) {
+        normalizedPatch.assignees = sanitizeAssigneesInput(patch.assignees);
+      }
+
+      const logMessages: string[] = [];
+      let stageChanged = false;
+      if (isCollaborativeSpace && existing) {
+        if (patch.assignees !== undefined) {
+          const { added, removed } = diffAssignees(
+            existing.assignees,
+            normalizedPatch.assignees
+          );
+          if (added.length > 0) {
+            logMessages.push(
+              `escalou ${formatAssigneeNames(added)} como responsável`
+            );
+          }
+          if (removed.length > 0) {
+            logMessages.push(
+              `removeu ${formatAssigneeNames(removed)} dos responsáveis`
+            );
+          }
+        }
+
+        if (patch.stage !== undefined && patch.stage !== existing.stage) {
+          stageChanged = true;
+          logMessages.push(`moveu para ${CONTENT_STAGE_LABELS[patch.stage]}`);
+        }
+
+        const dateChanged =
+          patch.scheduledDate !== undefined &&
+          (patch.scheduledDate?.trim() || undefined) !==
+            (existing.scheduledDate?.trim() || undefined);
+        if (dateChanged) {
+          logMessages.push("alterou a data prevista");
+        }
+
+        const scriptChanged =
+          (patch.script !== undefined && patch.script !== existing.script) ||
+          (patch.hook !== undefined && patch.hook !== existing.hook);
+        if (scriptChanged) {
+          logMessages.push("atualizou o roteiro");
+        }
+
+        const checklistChanged =
+          patch.checklist !== undefined &&
+          JSON.stringify(patch.checklist) !==
+            JSON.stringify(existing.checklist ?? []);
+        if (checklistChanged) {
+          logMessages.push("atualizou o checklist");
+        }
+
+        const detailsChanged =
+          (patch.title !== undefined &&
+            patch.title.trim() !== existing.title.trim()) ||
+          (patch.platform !== undefined &&
+            patch.platform !== existing.platform) ||
+          (patch.format !== undefined && patch.format !== existing.format) ||
+          (patch.pillar !== undefined && patch.pillar !== existing.pillar);
+        if (detailsChanged) {
+          logMessages.push("atualizou os detalhes da peça");
+        }
+      }
+
+      const logEntries = logMessages.map((msg) =>
+        buildActivityEntry("log", msg)
+      );
+
       commitState((prev) => ({
         ...prev,
         contentItems: prev.contentItems.map((c) =>
-          c.id === id ? { ...c, ...patch, ...stamp } : c
+          c.id === id
+            ? {
+                ...c,
+                ...normalizedPatch,
+                ...(logEntries.length > 0
+                  ? {
+                      activityHistory: prependActivityHistory(
+                        c.activityHistory,
+                        logEntries
+                      ),
+                    }
+                  : {}),
+                ...stamp,
+              }
+            : c
         ),
       }));
       if (existing) {
         logActivity({
           module: "content",
-          action: "updated",
+          action: stageChanged ? "moved" : "updated",
           entityTitle: (patch.title ?? existing.title).trim() || "Conteúdo",
+          entityId: id,
+          entryType: "log",
+          details:
+            logMessages.length > 0 ? logMessages.join("; ") : undefined,
         });
       }
     },
-    [authorStamp, commitState, logActivity]
+    [
+      authorStamp,
+      buildActivityEntry,
+      commitState,
+      isCollaborativeSpace,
+      logActivity,
+    ]
   );
 
   const moveContentStage = useCallback(
@@ -2831,21 +3241,51 @@ export function CreativeLifeProvider({
         (c) => c.id === id
       );
       const stamp = authorStamp();
+      const stageChanged = Boolean(existing && existing.stage !== stage);
+      const moveMessage = `moveu para ${CONTENT_STAGE_LABELS[stage]}`;
+      const moveEntry =
+        isCollaborativeSpace && stageChanged
+          ? [buildActivityEntry("log", moveMessage)]
+          : [];
+
       commitState((prev) => ({
         ...prev,
         contentItems: prev.contentItems.map((c) =>
-          c.id === id ? { ...c, stage, ...stamp } : c
+          c.id === id
+            ? {
+                ...c,
+                stage,
+                ...(moveEntry.length > 0
+                  ? {
+                      activityHistory: prependActivityHistory(
+                        c.activityHistory,
+                        moveEntry
+                      ),
+                    }
+                  : {}),
+                ...stamp,
+              }
+            : c
         ),
       }));
-      if (existing && existing.stage !== stage) {
+      if (existing && stageChanged) {
         logActivity({
           module: "content",
           action: "moved",
           entityTitle: existing.title,
+          entityId: id,
+          entryType: "log",
+          details: moveMessage,
         });
       }
     },
-    [authorStamp, commitState, logActivity]
+    [
+      authorStamp,
+      buildActivityEntry,
+      commitState,
+      isCollaborativeSpace,
+      logActivity,
+    ]
   );
 
   const reorderContentItem = useCallback(
@@ -2859,6 +3299,15 @@ export function CreativeLifeProvider({
         (c) => c.id === draggedId
       );
       const stamp = authorStamp();
+      const stageChanged = Boolean(
+        draggedExisting && draggedExisting.stage !== targetStage
+      );
+      const moveMessage = `moveu para ${CONTENT_STAGE_LABELS[targetStage]}`;
+      const moveEntry =
+        isCollaborativeSpace && stageChanged
+          ? [buildActivityEntry("log", moveMessage)]
+          : [];
+
       commitState((prev) => {
         const dragged = prev.contentItems.find((c) => c.id === draggedId);
         if (!dragged) return prev;
@@ -2867,6 +3316,14 @@ export function CreativeLifeProvider({
         const updatedItem: ContentItem = {
           ...dragged,
           stage: targetStage,
+          ...(moveEntry.length > 0
+            ? {
+                activityHistory: prependActivityHistory(
+                  dragged.activityHistory,
+                  moveEntry
+                ),
+              }
+            : {}),
           ...stamp,
         };
         const remaining = prev.contentItems.filter((c) => c.id !== draggedId);
@@ -2914,10 +3371,59 @@ export function CreativeLifeProvider({
           module: "content",
           action: "moved",
           entityTitle: draggedExisting.title,
+          entityId: draggedId,
+          entryType: "log",
+          details: stageChanged ? moveMessage : undefined,
         });
       }
     },
-    [authorStamp, commitState, logActivity]
+    [
+      authorStamp,
+      buildActivityEntry,
+      commitState,
+      isCollaborativeSpace,
+      logActivity,
+    ]
+  );
+
+  const addContentComment = useCallback(
+    (itemId: string, text: string) => {
+      if (isReadOnlyRef.current) return;
+      const clean = sanitizeCommentText(text);
+      if (!clean) return;
+      const existing = latestStateRef.current.contentItems.find(
+        (c) => c.id === itemId
+      );
+      if (!existing) return;
+
+      const commentEntry = buildActivityEntry("comment", clean);
+      const stamp = authorStamp();
+
+      commitState((prev) => ({
+        ...prev,
+        contentItems: prev.contentItems.map((c) =>
+          c.id === itemId
+            ? {
+                ...c,
+                activityHistory: prependActivityHistory(c.activityHistory, [
+                  commentEntry,
+                ]),
+                ...stamp,
+              }
+            : c
+        ),
+      }));
+
+      logActivity({
+        module: "content",
+        action: "commented",
+        entityTitle: existing.title,
+        entityId: itemId,
+        entryType: "comment",
+        details: clean,
+      });
+    },
+    [authorStamp, buildActivityEntry, commitState, logActivity]
   );
 
   const deleteContentItem = useCallback(
@@ -3128,6 +3634,8 @@ export function CreativeLifeProvider({
       isReadOnly,
       hasSharedSpaces,
       hasCollaborators,
+      isCollaborativeSpace,
+      getParticipantsForModule,
       onlinePeers,
       activityEntries,
       actorDailyCounts,
@@ -3164,6 +3672,7 @@ export function CreativeLifeProvider({
       addTask,
       updateTask,
       toggleTask,
+      addTaskComment,
       deleteTask,
       rolloverPendingTasksToTomorrow,
       addTaskCategory,
@@ -3202,6 +3711,7 @@ export function CreativeLifeProvider({
       updateContentItem,
       moveContentStage,
       reorderContentItem,
+      addContentComment,
       deleteContentItem,
       importBackupState,
       resetAccount,
@@ -3234,6 +3744,8 @@ export function CreativeLifeProvider({
       isReadOnly,
       hasSharedSpaces,
       hasCollaborators,
+      isCollaborativeSpace,
+      getParticipantsForModule,
       onlinePeers,
       activityEntries,
       actorDailyCounts,
@@ -3264,6 +3776,7 @@ export function CreativeLifeProvider({
       addTask,
       updateTask,
       toggleTask,
+      addTaskComment,
       deleteTask,
       rolloverPendingTasksToTomorrow,
       addTaskCategory,
@@ -3302,6 +3815,7 @@ export function CreativeLifeProvider({
       updateContentItem,
       moveContentStage,
       reorderContentItem,
+      addContentComment,
       deleteContentItem,
       importBackupState,
       resetAccount,

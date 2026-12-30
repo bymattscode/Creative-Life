@@ -17,6 +17,7 @@ const ACTION_VERBS: Record<ActivityAction, string> = {
   deleted: "removeu",
   moved: "moveu",
   joined: "entrou no espaço",
+  commented: "comentou em",
 };
 
 function getInitials(name: string): string {

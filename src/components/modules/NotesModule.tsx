@@ -546,7 +546,7 @@ function NoteSheetEditor({
 export function NotesModule() {
   const {
     state,
-    hasCollaborators,
+    isCollaborativeSpace,
     isReadOnly,
     addNote,
     updateNote,
@@ -754,7 +754,7 @@ export function NotesModule() {
                             ))}
                           </div>
                         )}
-                        {hasCollaborators && note.updatedByName && (
+                        {isCollaborativeSpace && note.updatedByName && (
                           <p className="mt-1.5 truncate text-[10px] text-[var(--text-secondary)]">
                             Editado por {note.updatedByName}
                           </p>
@@ -790,7 +790,7 @@ export function NotesModule() {
               key={activeNote.id}
               note={activeNote}
               isReadOnly={isReadOnly}
-              hasCollaborators={hasCollaborators}
+              hasCollaborators={isCollaborativeSpace}
               onBackMobile={() => setMobileShowEditor(false)}
               onUpdate={(patch) => updateNote(activeNote.id, patch)}
               onTogglePin={() => togglePinNote(activeNote.id)}

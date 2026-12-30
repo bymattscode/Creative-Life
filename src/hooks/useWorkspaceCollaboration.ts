@@ -7,6 +7,7 @@ import { getBrowserTimezone } from "@/lib/push/client";
 import type { ModuleId } from "@/lib/storage";
 import {
   ACTIVE_WORKSPACE_OWNER_KEY,
+  SHAREABLE_MODULES,
   type ActivityAction,
   type ActivityLogEntry,
   type ActivitySummaryResponse,
@@ -15,6 +16,7 @@ import {
   type PendingInviteForMe,
   type ShareableModuleId,
   type SharedWorkspaceSummary,
+  type WorkspaceParticipant,
   type WorkspaceShareItem,
 } from "@/lib/collaboration/types";
 
@@ -30,6 +32,9 @@ export interface LogActivityInput {
   module: ShareableModuleId | "workspace";
   action: ActivityAction;
   entityTitle: string;
+  entityId?: string;
+  entryType?: "log" | "comment";
+  details?: string;
   coalesceKey?: string;
 }
 
@@ -58,6 +63,8 @@ export interface WorkspaceCollaborationState {
   isReadOnly: boolean;
   hasSharedSpaces: boolean;
   hasCollaborators: boolean;
+  isCollaborativeSpace: boolean;
+  getParticipantsForModule: (moduleId: ShareableModuleId) => WorkspaceParticipant[];
   effectiveWorkspaceOwnerId: string | null;
   onlinePeers: OnlinePeer[];
   activityEntries: ActivityLogEntry[];
@@ -337,6 +344,103 @@ export function useWorkspaceCollaboration({
     myShares,
   ]);
 
+  const isCollaborativeSpace = hasCollaborators;
+
+  const getParticipantsForModule = useCallback(
+    (moduleId: ShareableModuleId): WorkspaceParticipant[] => {
+      if (!isCollaborativeSpace || !userId) {
+        return [];
+      }
+
+      if (activeSharedWorkspace) {
+        const serverParticipants = activeSharedWorkspace.participants ?? [];
+        if (serverParticipants.length > 0) {
+          const seen = new Set<string>();
+          const filtered: WorkspaceParticipant[] = [];
+          for (const participant of serverParticipants) {
+            if (!participant.id || seen.has(participant.id)) continue;
+            if (
+              participant.role === "owner" ||
+              participant.allowedModules.includes(moduleId)
+            ) {
+              seen.add(participant.id);
+              filtered.push(participant);
+            }
+          }
+          if (filtered.length > 0) {
+            return filtered;
+          }
+        }
+
+        const fallbackList: WorkspaceParticipant[] = [
+          {
+            id: activeSharedWorkspace.ownerId,
+            name: activeSharedWorkspace.ownerName,
+            initials: computeInitials(activeSharedWorkspace.ownerName),
+            role: "owner",
+            allowedModules: [...SHAREABLE_MODULES],
+          },
+        ];
+
+        if (
+          activeSharedWorkspace.ownerId !== userId &&
+          activeSharedWorkspace.allowedModules.includes(moduleId)
+        ) {
+          fallbackList.push({
+            id: userId,
+            name: resolvedActorName,
+            initials: computeInitials(resolvedActorName),
+            role: activeSharedWorkspace.role,
+            allowedModules: [...activeSharedWorkspace.allowedModules],
+          });
+        }
+
+        return fallbackList;
+      }
+
+      // Owner's own collaborative space
+      const participants: WorkspaceParticipant[] = [
+        {
+          id: userId,
+          name: resolvedActorName,
+          initials: computeInitials(resolvedActorName),
+          role: "owner",
+          allowedModules: [...SHAREABLE_MODULES],
+        },
+      ];
+      const seen = new Set<string>([userId]);
+
+      for (const share of myShares) {
+        if (share.status !== "accepted") continue;
+        const memberId = share.memberId?.trim() ?? "";
+        if (!memberId || seen.has(memberId)) continue;
+        if (!share.allowedModules.includes(moduleId)) continue;
+
+        seen.add(memberId);
+        const name =
+          share.memberName?.trim() ||
+          share.memberEmail?.trim() ||
+          "Colaborador";
+        participants.push({
+          id: memberId,
+          name,
+          initials: computeInitials(name),
+          role: share.role,
+          allowedModules: [...share.allowedModules],
+        });
+      }
+
+      return participants;
+    },
+    [
+      isCollaborativeSpace,
+      userId,
+      activeSharedWorkspace,
+      resolvedActorName,
+      myShares,
+    ]
+  );
+
   const effectiveWorkspaceOwnerId = activeSharedWorkspace
     ? activeSharedWorkspace.ownerId
     : userId;
@@ -491,6 +595,13 @@ export function useWorkspaceCollaboration({
             module: payload.module,
             action: payload.action,
             entityTitle: payload.entityTitle.slice(0, 120),
+            ...(payload.entityId
+              ? { entityId: payload.entityId.slice(0, 80) }
+              : {}),
+            ...(payload.entryType ? { entryType: payload.entryType } : {}),
+            ...(payload.details
+              ? { details: payload.details.slice(0, 500) }
+              : {}),
           }),
         });
         if (res.ok) {
@@ -531,6 +642,9 @@ export function useWorkspaceCollaboration({
             module: input.module,
             action: input.action,
             entityTitle: cleanTitle,
+            entityId: input.entityId,
+            entryType: input.entryType,
+            details: input.details,
           });
         }, 4000);
         coalesceTimersRef.current.set(key, timerId);
@@ -541,6 +655,9 @@ export function useWorkspaceCollaboration({
         module: input.module,
         action: input.action,
         entityTitle: cleanTitle,
+        entityId: input.entityId,
+        entryType: input.entryType,
+        details: input.details,
       });
     },
     [
@@ -748,6 +865,8 @@ export function useWorkspaceCollaboration({
     isReadOnly,
     hasSharedSpaces,
     hasCollaborators,
+    isCollaborativeSpace,
+    getParticipantsForModule,
     effectiveWorkspaceOwnerId,
     onlinePeers,
     activityEntries,

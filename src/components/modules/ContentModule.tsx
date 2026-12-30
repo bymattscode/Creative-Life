@@ -13,15 +13,22 @@ import {
 } from "lucide-react";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { formatShortPtBrDate } from "@/lib/date-utils";
+import type { WorkspaceParticipant } from "@/lib/collaboration/types";
 import {
   CONTENT_FORMAT_META,
   SOCIAL_PLATFORM_META,
+  type CollaborativeAssignee,
   type ContentChecklistItem,
   type ContentFormat,
   type ContentItem,
   type ContentStage,
   type SocialPlatform,
 } from "@/lib/storage";
+import {
+  AssigneeBadges,
+  AssigneePicker,
+} from "@/components/sharing/AssigneePicker";
+import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
@@ -79,12 +86,20 @@ function ContentEditorContent({
   formId,
   editingItem,
   todayKey,
+  isCollaborativeSpace,
+  participants,
+  readOnly = false,
+  onFormInvalid,
   onClose,
   onSave,
 }: {
   formId: string;
   editingItem: ContentItem | null;
   todayKey: string;
+  isCollaborativeSpace: boolean;
+  participants: WorkspaceParticipant[];
+  readOnly?: boolean;
+  onFormInvalid?: () => void;
   onClose: () => void;
   onSave: (
     payload: Omit<ContentItem, "id" | "createdAt">,
@@ -115,8 +130,12 @@ function ContentEditorContent({
       : DEFAULT_CHECKLIST_PRESET.map((c) => ({ ...c }))
   );
   const [checkDraft, setCheckDraft] = useState("");
+  const [assignees, setAssignees] = useState<CollaborativeAssignee[]>(() =>
+    (editingItem?.assignees ?? []).map((a) => ({ ...a }))
+  );
 
   const handleAddCheck = () => {
+    if (readOnly) return;
     const clean = checkDraft.trim();
     if (!clean) return;
     setChecklist((prev) => [
@@ -132,6 +151,7 @@ function ContentEditorContent({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
     onSave(
@@ -145,6 +165,7 @@ function ContentEditorContent({
         hook: hook.trim(),
         script: script.trim(),
         checklist,
+        assignees: isCollaborativeSpace ? assignees : editingItem?.assignees,
       },
       editingItem?.id
     );
@@ -152,7 +173,12 @@ function ContentEditorContent({
   };
 
   return (
-    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+    <form
+      id={formId}
+      onSubmit={handleSubmit}
+      onInvalid={() => onFormInvalid?.()}
+      className="space-y-4"
+    >
       <div>
         <label
           htmlFor="content-title"
@@ -164,10 +190,11 @@ function ContentEditorContent({
           id="content-title"
           type="text"
           required
+          disabled={readOnly}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Ex.: Como organizo minha semana em 15 minutos"
-          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-75"
         />
       </div>
 
@@ -183,9 +210,12 @@ function ContentEditorContent({
               <button
                 key={p}
                 type="button"
+                disabled={readOnly}
                 onClick={() => setPlatform(p)}
                 aria-pressed={active}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                  readOnly ? "cursor-default" : "cursor-pointer"
+                } ${
                   active
                     ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                     : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
@@ -198,6 +228,16 @@ function ContentEditorContent({
           })}
         </div>
       </div>
+
+      {/* Collaborative Assignee Selector (ONLY in collaborative spaces) */}
+      {isCollaborativeSpace && (
+        <AssigneePicker
+          participants={participants}
+          selected={assignees}
+          onChange={setAssignees}
+          disabled={readOnly}
+        />
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
@@ -212,6 +252,7 @@ function ContentEditorContent({
             value={format}
             onChange={(val) => setFormat(val as ContentFormat)}
             ariaLabel="Formato do conteúdo"
+            disabled={readOnly}
             options={FORMAT_OPTIONS.map((f) => ({
               value: f,
               label: CONTENT_FORMAT_META[f].label,
@@ -231,6 +272,7 @@ function ContentEditorContent({
             value={stage}
             onChange={(val) => setStage(val as ContentStage)}
             ariaLabel="Estágio do conteúdo"
+            disabled={readOnly}
             options={STAGES.map((s) => ({
               value: s.id,
               label: s.label,
@@ -249,9 +291,10 @@ function ContentEditorContent({
           <input
             id="content-date"
             type="date"
+            disabled={readOnly}
             value={scheduledDate}
             onChange={(e) => setScheduledDate(e.target.value)}
-            className="cl-input w-full rounded-xl px-3 py-2.5 text-sm tabular-nums"
+            className="cl-input w-full rounded-xl px-3 py-2.5 text-sm tabular-nums disabled:opacity-75"
           />
         </div>
       </div>
@@ -266,10 +309,11 @@ function ContentEditorContent({
         <input
           id="content-pillar"
           type="text"
+          disabled={readOnly}
           value={pillar}
           onChange={(e) => setPillar(e.target.value)}
           placeholder="Ex.: Hábitos, Bastidores, Design, Produtividade"
-          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-75"
         />
       </div>
 
@@ -283,10 +327,11 @@ function ContentEditorContent({
         <input
           id="content-hook"
           type="text"
+          disabled={readOnly}
           value={hook}
           onChange={(e) => setHook(e.target.value)}
           placeholder="Frase de abertura para prender atenção nos primeiros segundos..."
-          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-75"
         />
       </div>
 
@@ -300,10 +345,11 @@ function ContentEditorContent({
         <textarea
           id="content-script"
           rows={4}
+          disabled={readOnly}
           value={script}
           onChange={(e) => setScript(e.target.value)}
           placeholder="Cenas, tópicos do carrossel, thread ou legenda completa..."
-          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-y"
+          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-y disabled:opacity-75"
         />
       </div>
 
@@ -326,6 +372,7 @@ function ContentEditorContent({
             >
               <button
                 type="button"
+                disabled={readOnly}
                 onClick={() =>
                   setChecklist((prev) =>
                     prev.map((c) =>
@@ -334,7 +381,9 @@ function ContentEditorContent({
                   )
                 }
                 aria-label={`Alternar etapa ${item.label}`}
-                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border cursor-pointer ${
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                  readOnly ? "cursor-default" : "cursor-pointer"
+                } ${
                   item.done
                     ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                     : "border-[var(--border-strong)]"
@@ -351,42 +400,46 @@ function ContentEditorContent({
               >
                 {item.label}
               </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setChecklist((prev) => prev.filter((c) => c.id !== item.id))
-                }
-                aria-label={`Remover etapa ${item.label}`}
-                className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChecklist((prev) => prev.filter((c) => c.id !== item.id))
+                  }
+                  aria-label={`Remover etapa ${item.label}`}
+                  className="text-[var(--text-secondary)] hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>
 
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={checkDraft}
-            onChange={(e) => setCheckDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddCheck();
-              }
-            }}
-            placeholder="+ Etapa de produção..."
-            className="cl-input flex-1 rounded-xl px-3 py-2 text-xs"
-          />
-          <button
-            type="button"
-            onClick={handleAddCheck}
-            className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
-          >
-            Adicionar
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={checkDraft}
+              onChange={(e) => setCheckDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddCheck();
+                }
+              }}
+              placeholder="+ Etapa de produção..."
+              className="cl-input flex-1 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              type="button"
+              onClick={handleAddCheck}
+              className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              Adicionar
+            </button>
+          </div>
+        )}
       </div>
     </form>
   );
@@ -396,11 +449,13 @@ export function ContentModule() {
   const {
     state,
     todayKey,
-    hasCollaborators,
+    isCollaborativeSpace,
+    getParticipantsForModule,
     isReadOnly,
     addContentItem,
     updateContentItem,
     reorderContentItem,
+    addContentComment,
     deleteContentItem,
   } = useCreativeLife();
 
@@ -408,7 +463,23 @@ export function ContentModule() {
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<ScheduleFilter>("all");
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<ContentItem | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [mobileModalTab, setMobileModalTab] = useState<"details" | "activity">(
+    "details"
+  );
+
+  const contentParticipants = useMemo(
+    () => (isCollaborativeSpace ? getParticipantsForModule("content") : []),
+    [isCollaborativeSpace, getParticipantsForModule]
+  );
+
+  const editingItem = useMemo(
+    () =>
+      editingItemId
+        ? (state.contentItems.find((c) => c.id === editingItemId) ?? null)
+        : null,
+    [editingItemId, state.contentItems]
+  );
 
   // HTML5 Drag & Drop state
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -451,13 +522,14 @@ export function ContentModule() {
 
   const openCreateModal = () => {
     if (isReadOnly) return;
-    setEditingItem(null);
+    setMobileModalTab("details");
+    setEditingItemId(null);
     setModalOpen(true);
   };
 
   const openEditModal = (item: ContentItem) => {
-    if (isReadOnly) return;
-    setEditingItem(item);
+    setMobileModalTab("details");
+    setEditingItemId(item.id);
     setModalOpen(true);
   };
 
@@ -789,13 +861,12 @@ export function ContentModule() {
                               }
                               onDragEnd={resetDragState}
                               onClick={() => {
-                                if (isReadOnly || wasDraggingRef.current) return;
+                                if (wasDraggingRef.current) return;
                                 openEditModal(item);
                               }}
-                              role={isReadOnly ? undefined : "button"}
-                              tabIndex={isReadOnly ? undefined : 0}
+                              role="button"
+                              tabIndex={0}
                               onKeyDown={(e) => {
-                                if (isReadOnly) return;
                                 if (e.key === "Enter" || e.key === " ") {
                                   e.preventDefault();
                                   openEditModal(item);
@@ -803,13 +874,13 @@ export function ContentModule() {
                               }}
                               aria-label={
                                 isReadOnly
-                                  ? undefined
+                                  ? `Visualizar conteúdo ${item.title}`
                                   : `Abrir ou arrastar conteúdo ${item.title}`
                               }
-                              className={`relative min-w-0 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] p-3 transition-all flex flex-col gap-2.5 select-none ${
+                              className={`relative min-w-0 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-glass-strong)] p-3 transition-all flex flex-col gap-2.5 select-none hover:border-[var(--border-strong)] ${
                                 isReadOnly
-                                  ? "cursor-default"
-                                  : "hover:border-[var(--border-strong)] cursor-grab active:cursor-grabbing"
+                                  ? "cursor-pointer"
+                                  : "cursor-grab active:cursor-grabbing"
                               } ${
                                 isBeingDragged ? "opacity-40 scale-[0.98]" : ""
                               }`}
@@ -863,7 +934,17 @@ export function ContentModule() {
                                 )}
                               </div>
 
-                              {hasCollaborators && item.updatedByName && (
+                              {isCollaborativeSpace &&
+                                item.assignees &&
+                                item.assignees.length > 0 && (
+                                  <AssigneeBadges
+                                    assignees={item.assignees}
+                                    maxVisible={2}
+                                    compact
+                                  />
+                                )}
+
+                              {isCollaborativeSpace && item.updatedByName && (
                                 <p className="truncate text-[10px] text-[var(--text-secondary)]">
                                   Editado por {item.updatedByName}
                                 </p>
@@ -974,7 +1055,18 @@ export function ContentModule() {
                                 Gancho: {item.hook}
                               </p>
                             )}
-                            {hasCollaborators && item.updatedByName && (
+                            {isCollaborativeSpace &&
+                              item.assignees &&
+                              item.assignees.length > 0 && (
+                                <div className="mt-1.5">
+                                  <AssigneeBadges
+                                    assignees={item.assignees}
+                                    maxVisible={2}
+                                    compact
+                                  />
+                                </div>
+                              )}
+                            {isCollaborativeSpace && item.updatedByName && (
                               <p className="mt-1 text-[10px] text-[var(--text-secondary)]">
                                 Editado por {item.updatedByName}
                               </p>
@@ -982,15 +1074,13 @@ export function ContentModule() {
                           </div>
                         </div>
 
-                        {!isReadOnly && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            className="self-start sm:self-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] cursor-pointer shrink-0"
-                          >
-                            Editar peça
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          className="self-start sm:self-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] cursor-pointer shrink-0"
+                        >
+                          {isReadOnly ? "Ver peça" : "Editar peça"}
+                        </button>
                       </div>
                     </GlassCard>
                   );
@@ -1002,60 +1092,167 @@ export function ContentModule() {
       </AnimatePresence>
 
       {/* Content Item Editor Modal */}
-      <GlassModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingItem ? "Editar peça de conteúdo" : "Novo conteúdo"}
-        description="Escolha a rede social, formato, gancho, roteiro e checklist de produção."
-        maxWidthClass="max-w-2xl"
-        footer={
-          <div className="flex items-center justify-between gap-2">
-            {editingItem ? (
-              <button
-                type="button"
-                onClick={() => {
-                  deleteContentItem(editingItem.id);
-                  setModalOpen(false);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Excluir</span>
-              </button>
-            ) : (
-              <span />
-            )}
+      {(() => {
+        const showActivityPanel = Boolean(isCollaborativeSpace && editingItem);
+        const activityEntriesCount = editingItem?.activityHistory?.length ?? 0;
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="content-editor-form"
-                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
-              >
-                {editingItem ? "Salvar alterações" : "Criar conteúdo"}
-              </button>
-            </div>
-          </div>
-        }
-      >
-        {modalOpen && (
-          <ContentEditorContent
-            key={editingItem?.id ?? "new-content"}
-            formId="content-editor-form"
-            editingItem={editingItem}
-            todayKey={todayKey}
+        return (
+          <GlassModal
+            open={modalOpen && (editingItemId === null || Boolean(editingItem))}
             onClose={() => setModalOpen(false)}
-            onSave={handleSave}
-          />
-        )}
-      </GlassModal>
+            title={
+              editingItem
+                ? isReadOnly
+                  ? "Detalhes da peça"
+                  : "Editar peça de conteúdo"
+                : "Novo conteúdo"
+            }
+            description={
+              isReadOnly
+                ? "Visualização em Modo Leitura do roteiro, responsáveis e histórico."
+                : "Escolha a rede social, formato, gancho, roteiro e checklist de produção."
+            }
+            maxWidthClass={showActivityPanel ? "max-w-4xl" : "max-w-2xl"}
+            footer={
+              isReadOnly ? (
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  {editingItem ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteContentItem(editingItem.id);
+                        setModalOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Excluir</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModalOpen(false)}
+                      className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      form="content-editor-form"
+                      className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
+                    >
+                      {editingItem ? "Salvar alterações" : "Criar conteúdo"}
+                    </button>
+                  </div>
+                </div>
+              )
+            }
+          >
+            {modalOpen && (
+              showActivityPanel && editingItem ? (
+                <div className="space-y-4">
+                  {/* Mobile 2-tab switch (CSS-toggled to preserve unsaved edits) */}
+                  <div
+                    role="tablist"
+                    aria-label="Seções do conteúdo"
+                    className="grid grid-cols-2 gap-1.5 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-1 lg:hidden"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mobileModalTab === "details"}
+                      onClick={() => setMobileModalTab("details")}
+                      className={`rounded-xl px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                        mobileModalTab === "details"
+                          ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--text-primary)]"
+                          : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      Detalhes
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mobileModalTab === "activity"}
+                      onClick={() => setMobileModalTab("activity")}
+                      className={`rounded-xl px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+                        mobileModalTab === "activity"
+                          ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--text-primary)]"
+                          : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      Atividade ({activityEntriesCount})
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.95fr)] gap-6 items-start">
+                    <div
+                      className={
+                        mobileModalTab === "details" ? "block" : "hidden lg:block"
+                      }
+                    >
+                      <ContentEditorContent
+                        key={editingItem.id}
+                        formId="content-editor-form"
+                        editingItem={editingItem}
+                        todayKey={todayKey}
+                        isCollaborativeSpace={isCollaborativeSpace}
+                        participants={contentParticipants}
+                        readOnly={isReadOnly}
+                        onFormInvalid={() => setMobileModalTab("details")}
+                        onClose={() => setModalOpen(false)}
+                        onSave={handleSave}
+                      />
+                    </div>
+
+                    <div
+                      className={
+                        mobileModalTab === "activity" ? "block" : "hidden lg:block"
+                      }
+                    >
+                      <ItemActivityPanel
+                        key={editingItem.id}
+                        entries={editingItem.activityHistory ?? []}
+                        onAddComment={(text) =>
+                          addContentComment(editingItem.id, text)
+                        }
+                        isReadOnly={isReadOnly}
+                        emptyHint="Nenhuma atividade registrada nesta peça ainda."
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <ContentEditorContent
+                  key={editingItem?.id ?? "new-content"}
+                  formId="content-editor-form"
+                  editingItem={editingItem}
+                  todayKey={todayKey}
+                  isCollaborativeSpace={isCollaborativeSpace}
+                  participants={contentParticipants}
+                  readOnly={isReadOnly}
+                  onClose={() => setModalOpen(false)}
+                  onSave={handleSave}
+                />
+              )
+            )}
+          </GlassModal>
+        );
+      })()}
     </div>
   );
 }

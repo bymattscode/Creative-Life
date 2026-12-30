@@ -17,6 +17,7 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import {
   addDays,
@@ -29,8 +30,10 @@ import {
   isTaskCompletedOnDate,
   parseDateKey,
 } from "@/lib/date-utils";
+import type { WorkspaceParticipant } from "@/lib/collaboration/types";
 import {
   TASK_TAG_COLOR_CLASSES,
+  type CollaborativeAssignee,
   type TaskCategoryItem,
   type TaskChecklistItem,
   type TaskItem,
@@ -38,6 +41,13 @@ import {
   type TaskRecurrenceType,
   type TaskTagColor,
 } from "@/lib/storage";
+import {
+  AssigneeBadges,
+  AssigneePicker,
+  getAssigneeFirstName,
+  getAssigneeInitials,
+} from "@/components/sharing/AssigneePicker";
+import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
@@ -94,6 +104,7 @@ interface TaskModalPayload {
   time?: string;
   checklist: TaskChecklistItem[];
   recurrence: TaskRecurrence;
+  assignees?: CollaborativeAssignee[];
 }
 
 function TaskTrelloModalContent({
@@ -102,6 +113,10 @@ function TaskTrelloModalContent({
   initialDateKey,
   initialCategory,
   categories,
+  isCollaborativeSpace,
+  participants,
+  readOnly = false,
+  onFormInvalid,
   onClose,
   onSave,
 }: {
@@ -110,6 +125,10 @@ function TaskTrelloModalContent({
   initialDateKey: string;
   initialCategory: string;
   categories: TaskCategoryItem[];
+  isCollaborativeSpace: boolean;
+  participants: WorkspaceParticipant[];
+  readOnly?: boolean;
+  onFormInvalid?: () => void;
   onClose: () => void;
   onSave: (payload: TaskModalPayload) => void;
 }) {
@@ -131,6 +150,9 @@ function TaskTrelloModalContent({
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>(
     task?.recurrence?.daysOfWeek ?? [1, 3, 5]
   );
+  const [assignees, setAssignees] = useState<CollaborativeAssignee[]>(() =>
+    (task?.assignees ?? []).map((a) => ({ ...a }))
+  );
 
   const doneCount = checklist.filter((c) => c.done).length;
   const checkPct =
@@ -139,6 +161,7 @@ function TaskTrelloModalContent({
       : 0;
 
   const handleAddChecklistItem = () => {
+    if (readOnly) return;
     const clean = checkDraft.trim();
     if (!clean) return;
     setChecklist((prev) => [
@@ -153,6 +176,7 @@ function TaskTrelloModalContent({
   };
 
   const toggleWeekday = (day: number) => {
+    if (readOnly) return;
     setDaysOfWeek((prev) =>
       prev.includes(day)
         ? prev.length > 1
@@ -164,6 +188,7 @@ function TaskTrelloModalContent({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly) return;
     const clean = title.trim();
     if (!clean) return;
     const cleanDate = dateKey.trim();
@@ -179,12 +204,18 @@ function TaskTrelloModalContent({
         recurrenceType === "weekly"
           ? { type: "weekly", daysOfWeek }
           : { type: recurrenceType },
+      assignees: isCollaborativeSpace ? assignees : task?.assignees,
     });
     onClose();
   };
 
   return (
-    <form id={formId} onSubmit={handleSubmit} className="space-y-5">
+    <form
+      id={formId}
+      onSubmit={handleSubmit}
+      onInvalid={() => onFormInvalid?.()}
+      className="space-y-5"
+    >
       {/* Title */}
       <div>
         <label
@@ -197,10 +228,11 @@ function TaskTrelloModalContent({
           id="trello-task-title"
           type="text"
           required
+          disabled={readOnly}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="O que precisa ser entregue?"
-          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
+          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold disabled:opacity-75"
         />
       </div>
 
@@ -215,10 +247,11 @@ function TaskTrelloModalContent({
         <textarea
           id="trello-task-desc"
           rows={3}
+          disabled={readOnly}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Adicione contexto, links de referência ou notas importantes..."
-          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-y"
+          className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm resize-y disabled:opacity-75"
         />
       </div>
 
@@ -235,8 +268,11 @@ function TaskTrelloModalContent({
               <button
                 key={cat.id}
                 type="button"
+                disabled={readOnly}
                 onClick={() => setCategory(cat.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                  readOnly ? "cursor-default" : "cursor-pointer"
+                } ${
                   active
                     ? style.badge
                     : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -249,6 +285,16 @@ function TaskTrelloModalContent({
           })}
         </div>
       </div>
+
+      {/* Collaborative Assignee Selector (ONLY in collaborative spaces) */}
+      {isCollaborativeSpace && (
+        <AssigneePicker
+          participants={participants}
+          selected={assignees}
+          onChange={setAssignees}
+          disabled={readOnly}
+        />
+      )}
 
       {/* Dates & Time */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -264,9 +310,10 @@ function TaskTrelloModalContent({
           <input
             id="trello-task-start"
             type="date"
+            disabled={readOnly}
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="cl-input w-full rounded-xl px-3 py-2 text-xs tabular-nums"
+            className="cl-input w-full rounded-xl px-3 py-2 text-xs tabular-nums disabled:opacity-75"
           />
         </div>
 
@@ -280,9 +327,10 @@ function TaskTrelloModalContent({
           <input
             id="trello-task-due"
             type="date"
+            disabled={readOnly}
             value={dateKey}
             onChange={(e) => setDateKey(e.target.value)}
-            className="cl-input w-full rounded-xl px-3 py-2 text-xs tabular-nums"
+            className="cl-input w-full rounded-xl px-3 py-2 text-xs tabular-nums disabled:opacity-75"
           />
         </div>
 
@@ -296,9 +344,10 @@ function TaskTrelloModalContent({
           <input
             id="trello-task-time"
             type="time"
+            disabled={readOnly}
             value={time}
             onChange={(e) => setTime(e.target.value)}
-            className="cl-input w-full rounded-xl px-3 py-2 text-xs tabular-nums"
+            className="cl-input w-full rounded-xl px-3 py-2 text-xs tabular-nums disabled:opacity-75"
           />
         </div>
       </div>
@@ -314,6 +363,7 @@ function TaskTrelloModalContent({
           value={recurrenceType}
           onChange={(val) => setRecurrenceType(val as TaskRecurrenceType)}
           ariaLabel="Frequência de recorrência"
+          disabled={readOnly}
           options={RECURRENCE_OPTIONS}
         />
 
@@ -325,11 +375,14 @@ function TaskTrelloModalContent({
                 <button
                   key={wp.day}
                   type="button"
+                  disabled={readOnly}
                   title={wp.full}
                   aria-label={wp.full}
                   aria-pressed={selected}
                   onClick={() => toggleWeekday(wp.day)}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border font-display text-xs font-bold transition-colors cursor-pointer ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full border font-display text-xs font-bold transition-colors ${
+                    readOnly ? "cursor-default" : "cursor-pointer"
+                  } ${
                     selected
                       ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                       : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -376,6 +429,7 @@ function TaskTrelloModalContent({
             >
               <button
                 type="button"
+                disabled={readOnly}
                 onClick={() =>
                   setChecklist((prev) =>
                     prev.map((c) =>
@@ -383,7 +437,9 @@ function TaskTrelloModalContent({
                     )
                   )
                 }
-                className="flex flex-1 min-w-0 items-center gap-2 py-1 text-left cursor-pointer"
+                className={`flex flex-1 min-w-0 items-center gap-2 py-1 text-left ${
+                  readOnly ? "cursor-default" : "cursor-pointer"
+                }`}
               >
                 <span
                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
@@ -404,44 +460,48 @@ function TaskTrelloModalContent({
                   {item.text}
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setChecklist((prev) => prev.filter((c) => c.id !== item.id))
-                }
-                aria-label={`Remover item ${item.text}`}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChecklist((prev) => prev.filter((c) => c.id !== item.id))
+                  }
+                  aria-label={`Remover item ${item.text}`}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/15 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>
 
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={checkDraft}
-            onChange={(e) => setCheckDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAddChecklistItem();
-              }
-            }}
-            placeholder="+ Adicionar subtarefa..."
-            className="cl-input flex-1 rounded-xl px-3 py-2 text-xs"
-          />
-          <button
-            type="button"
-            onClick={handleAddChecklistItem}
-            aria-label="Adicionar subtarefa"
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-            <span>Adicionar</span>
-          </button>
-        </div>
+        {!readOnly && (
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={checkDraft}
+              onChange={(e) => setCheckDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddChecklistItem();
+                }
+              }}
+              placeholder="+ Adicionar subtarefa..."
+              className="cl-input flex-1 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              type="button"
+              onClick={handleAddChecklistItem}
+              aria-label="Adicionar subtarefa"
+              className="inline-flex items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
+              <span>Adicionar</span>
+            </button>
+          </div>
+        )}
       </div>
     </form>
   );
@@ -585,20 +645,29 @@ function TagsManagerContent() {
 }
 
 export function WeekModule() {
+  const { user } = useAuth();
   const {
     state,
     todayKey,
     currentDate,
-    hasCollaborators,
+    isCollaborativeSpace,
+    getParticipantsForModule,
     isReadOnly,
     addTask,
     updateTask,
     toggleTask,
+    addTaskComment,
     deleteTask,
   } = useCreativeLife();
 
+  const currentUserId = user?.id ?? null;
+
   const [view, setView] = useState<AgendaViewMode>("today");
   const [tagFilter, setTagFilter] = useState<string>("all");
+  const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  const [mobileModalTab, setMobileModalTab] = useState<"details" | "activity">(
+    "details"
+  );
 
   // Backlog quick-add state (Semana view)
   const [inboxTitle, setInboxTitle] = useState("");
@@ -626,8 +695,31 @@ export function WeekModule() {
     [state.taskCategories]
   );
 
+  const weekParticipants = useMemo(
+    () => (isCollaborativeSpace ? getParticipantsForModule("week") : []),
+    [isCollaborativeSpace, getParticipantsForModule]
+  );
+
   const resolvedTagFilter =
     tagFilter === "all" || categoryMap.has(tagFilter) ? tagFilter : "all";
+
+  const resolvedAssigneeFilter = useMemo(() => {
+    if (!isCollaborativeSpace) return "all";
+    if (assigneeFilter === "all" || assigneeFilter === "mine") {
+      return assigneeFilter;
+    }
+    return weekParticipants.some((p) => p.id === assigneeFilter)
+      ? assigneeFilter
+      : "all";
+  }, [isCollaborativeSpace, assigneeFilter, weekParticipants]);
+
+  const hasActiveFilter =
+    resolvedTagFilter !== "all" || resolvedAssigneeFilter !== "all";
+
+  const clearAllFilters = () => {
+    setTagFilter("all");
+    setAssigneeFilter("all");
+  };
 
   const categorySelectOptions = useMemo(
     () =>
@@ -662,11 +754,25 @@ export function WeekModule() {
     [weekDays]
   );
 
-  // All tasks filtered by active tag filter
+  // All tasks filtered by active tag + assignee filters
   const tagFilteredTasks = useMemo(() => {
-    if (resolvedTagFilter === "all") return state.tasks;
-    return state.tasks.filter((t) => t.category === resolvedTagFilter);
-  }, [state.tasks, resolvedTagFilter]);
+    return state.tasks.filter((t) => {
+      if (resolvedTagFilter !== "all" && t.category !== resolvedTagFilter) {
+        return false;
+      }
+      if (resolvedAssigneeFilter === "mine") {
+        return Boolean(
+          currentUserId && t.assignees?.some((a) => a.id === currentUserId)
+        );
+      }
+      if (resolvedAssigneeFilter !== "all") {
+        return Boolean(
+          t.assignees?.some((a) => a.id === resolvedAssigneeFilter)
+        );
+      }
+      return true;
+    });
+  }, [state.tasks, resolvedTagFilter, resolvedAssigneeFilter, currentUserId]);
 
   // All tasks occurring today (unfiltered for ProgressRing)
   const allTodayTasks = useMemo(
@@ -683,9 +789,23 @@ export function WeekModule() {
   );
 
   const todayTasks = useMemo(() => {
-    if (resolvedTagFilter === "all") return allTodayTasks;
-    return allTodayTasks.filter((t) => t.category === resolvedTagFilter);
-  }, [allTodayTasks, resolvedTagFilter]);
+    return allTodayTasks.filter((t) => {
+      if (resolvedTagFilter !== "all" && t.category !== resolvedTagFilter) {
+        return false;
+      }
+      if (resolvedAssigneeFilter === "mine") {
+        return Boolean(
+          currentUserId && t.assignees?.some((a) => a.id === currentUserId)
+        );
+      }
+      if (resolvedAssigneeFilter !== "all") {
+        return Boolean(
+          t.assignees?.some((a) => a.id === resolvedAssigneeFilter)
+        );
+      }
+      return true;
+    });
+  }, [allTodayTasks, resolvedTagFilter, resolvedAssigneeFilter, currentUserId]);
 
   const tomorrowKey = useMemo(() => addDays(todayKey, 1), [todayKey]);
 
@@ -795,6 +915,7 @@ export function WeekModule() {
 
   const openCreateTaskModal = (dateKey?: string) => {
     if (isReadOnly) return;
+    setMobileModalTab("details");
     setTaskModalState({
       mode: "create",
       initialDateKey: dateKey ?? (view === "month" ? selectedMonthDay : todayKey),
@@ -802,7 +923,7 @@ export function WeekModule() {
   };
 
   const openEditTaskModal = (taskId: string) => {
-    if (isReadOnly) return;
+    setMobileModalTab("details");
     setTaskModalState({ mode: "edit", taskId });
   };
 
@@ -940,41 +1061,115 @@ export function WeekModule() {
       {/* Unified Tag Filter Bar across Hoje, Semana & Mês */}
       <section
         aria-label="Filtrar tarefas por etiqueta"
-        className="flex flex-wrap items-center gap-1.5"
+        className="space-y-2"
       >
-        <button
-          type="button"
-          onClick={() => setTagFilter("all")}
-          aria-pressed={resolvedTagFilter === "all"}
-          className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
-            resolvedTagFilter === "all"
-              ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-              : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          Todas
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTagFilter("all")}
+            aria-pressed={resolvedTagFilter === "all"}
+            className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+              resolvedTagFilter === "all"
+                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
+                : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Todas
+          </button>
 
-        {state.taskCategories.map((cat) => {
-          const active = resolvedTagFilter === cat.id;
-          const style = TASK_TAG_COLOR_CLASSES[cat.color];
-          return (
+          {state.taskCategories.map((cat) => {
+            const active = resolvedTagFilter === cat.id;
+            const style = TASK_TAG_COLOR_CLASSES[cat.color];
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setTagFilter(active ? "all" : cat.id)}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? style.badge
+                    : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full shrink-0 ${style.dot}`} />
+                <span>{cat.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collaborative Assignee Filter Bar (ONLY when isCollaborativeSpace) */}
+        {isCollaborativeSpace && weekParticipants.length > 0 && (
+          <div
+            aria-label="Filtrar tarefas por responsável"
+            className="flex flex-wrap items-center gap-1.5"
+          >
             <button
-              key={cat.id}
               type="button"
-              onClick={() => setTagFilter(active ? "all" : cat.id)}
-              aria-pressed={active}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
-                active
-                  ? style.badge
-                  : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              onClick={() => setAssigneeFilter("all")}
+              aria-pressed={resolvedAssigneeFilter === "all"}
+              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                resolvedAssigneeFilter === "all"
+                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <span className={`h-2 w-2 rounded-full shrink-0 ${style.dot}`} />
-              <span>{cat.name}</span>
+              Todos
             </button>
-          );
-        })}
+
+            <button
+              type="button"
+              onClick={() =>
+                setAssigneeFilter(
+                  resolvedAssigneeFilter === "mine" ? "all" : "mine"
+                )
+              }
+              aria-pressed={resolvedAssigneeFilter === "mine"}
+              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                resolvedAssigneeFilter === "mine"
+                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Meus
+            </button>
+
+            {weekParticipants
+              .filter((participant) => participant.id !== currentUserId)
+              .map((participant) => {
+                const active = resolvedAssigneeFilter === participant.id;
+                return (
+                  <button
+                    key={participant.id}
+                    type="button"
+                    onClick={() =>
+                      setAssigneeFilter(active ? "all" : participant.id)
+                    }
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
+                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
+                        active
+                          ? "bg-[#B8FF00] text-[#09090B]"
+                          : "bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] text-[var(--accent-purple-text)]"
+                      }`}
+                    >
+                      {participant.initials ||
+                        getAssigneeInitials(participant.name)}
+                    </span>
+                    <span>{getAssigneeFirstName(participant.name)}</span>
+                  </button>
+                );
+              })}
+          </div>
+        )}
       </section>
 
       <AnimatePresence mode="wait">
@@ -997,7 +1192,7 @@ export function WeekModule() {
                     </h2>
                     <p className="text-[11px] text-[var(--text-secondary)]">
                       {isReadOnly
-                        ? "Visualizando as tarefas agendadas para hoje em Modo Leitura."
+                        ? "Clique em uma tarefa para ver detalhes, responsáveis e histórico."
                         : "Clique em uma tarefa para abrir descrição, checklist e recorrência."}
                     </p>
                   </div>
@@ -1015,19 +1210,19 @@ export function WeekModule() {
                   <div className="rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-10 text-center">
                     <Sparkles className="mx-auto h-6 w-6 text-[var(--accent-lime-text)]" />
                     <p className="mt-2.5 text-sm font-medium text-[var(--text-primary)]">
-                      {resolvedTagFilter !== "all"
-                        ? "Nenhuma tarefa de hoje nesta etiqueta."
+                      {hasActiveFilter
+                        ? "Nenhuma tarefa de hoje neste filtro."
                         : "Dia limpo e pronto para planejar"}
                     </p>
                     <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                      {resolvedTagFilter !== "all"
+                      {hasActiveFilter
                         ? "Limpe o filtro para visualizar todas as tarefas do dia."
                         : "Use + Nova tarefa no topo para planejar de 3 a 5 entregas essenciais."}
                     </p>
-                    {resolvedTagFilter !== "all" && (
+                    {hasActiveFilter && (
                       <button
                         type="button"
-                        onClick={() => setTagFilter("all")}
+                        onClick={clearAllFilters}
                         className="mt-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface-hover)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] cursor-pointer"
                       >
                         Limpar filtro
@@ -1085,17 +1280,14 @@ export function WeekModule() {
 
                           <button
                             type="button"
-                            disabled={isReadOnly}
                             onClick={() => openEditTaskModal(task.id)}
-                            className={`flex-1 min-w-0 py-1 text-left ${
-                              isReadOnly ? "cursor-default" : "cursor-pointer"
-                            }`}
+                            className="flex-1 min-w-0 py-1 text-left cursor-pointer"
                           >
                             <p
                               className={`text-sm truncate ${
                                 done
                                   ? "line-through text-[var(--text-secondary)]"
-                                  : `font-medium text-[var(--text-primary)] ${!isReadOnly ? "group-hover:text-[var(--accent-lime-text)] transition-colors" : ""}`
+                                  : "font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-lime-text)] transition-colors"
                               }`}
                             >
                               {task.title}
@@ -1105,7 +1297,7 @@ export function WeekModule() {
                               (!isRecurring &&
                                 task.startDate &&
                                 task.startDate !== task.dateKey) ||
-                              (hasCollaborators &&
+                              (isCollaborativeSpace &&
                                 Boolean(task.updatedByName))) && (
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)] tabular-nums">
                                 {checkTotal > 0 && (
@@ -1128,7 +1320,7 @@ export function WeekModule() {
                                       {formatShortPtBrDate(task.dateKey)}
                                     </span>
                                   )}
-                                {hasCollaborators && task.updatedByName && (
+                                {isCollaborativeSpace && task.updatedByName && (
                                   <span className="text-[10px] text-[var(--text-secondary)]">
                                     Editado por {task.updatedByName}
                                   </span>
@@ -1138,6 +1330,15 @@ export function WeekModule() {
                           </button>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {isCollaborativeSpace && (
+                              <span className="hidden sm:inline-flex">
+                                <AssigneeBadges
+                                  assignees={task.assignees}
+                                  maxVisible={2}
+                                  compact
+                                />
+                              </span>
+                            )}
                             {task.time && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-hover)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)] tabular-nums">
                                 <Clock className="h-3 w-3 text-[var(--accent-lime-text)]" />
@@ -1222,8 +1423,8 @@ export function WeekModule() {
                   {upcomingDeliveries.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-6 text-center space-y-2.5">
                       <p className="text-xs text-[var(--text-secondary)]">
-                        {resolvedTagFilter !== "all"
-                          ? "Nenhuma entrega futura nesta etiqueta."
+                        {hasActiveFilter
+                          ? "Nenhuma entrega futura neste filtro."
                           : "Nenhuma entrega futura agendada."}
                       </p>
                       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1234,10 +1435,10 @@ export function WeekModule() {
                         >
                           Abrir Semana
                         </button>
-                        {resolvedTagFilter !== "all" && (
+                        {hasActiveFilter && (
                           <button
                             type="button"
-                            onClick={() => setTagFilter("all")}
+                            onClick={clearAllFilters}
                             className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] cursor-pointer"
                           >
                             Limpar filtro
@@ -1259,13 +1460,8 @@ export function WeekModule() {
                           <button
                             key={`${task.id}-${dateKey}`}
                             type="button"
-                            disabled={isReadOnly}
                             onClick={() => openEditTaskModal(task.id)}
-                            className={`w-full text-left rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 transition-colors ${
-                              isReadOnly
-                                ? "cursor-default"
-                                : "hover:border-[var(--border-strong)] cursor-pointer"
-                            }`}
+                            className="w-full text-left rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 transition-colors hover:border-[var(--border-strong)] cursor-pointer"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 text-xs tabular-nums min-w-0">
@@ -1299,6 +1495,23 @@ export function WeekModule() {
                             <p className="mt-1.5 text-sm font-medium text-[var(--text-primary)] line-clamp-2 leading-snug">
                               {task.title}
                             </p>
+
+                            {isCollaborativeSpace &&
+                              ((task.assignees && task.assignees.length > 0) ||
+                                Boolean(task.updatedByName)) && (
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+                                  <AssigneeBadges
+                                    assignees={task.assignees}
+                                    maxVisible={2}
+                                    compact
+                                  />
+                                  {task.updatedByName && (
+                                    <span className="text-[10px] text-[var(--text-secondary)] truncate">
+                                      Editado por {task.updatedByName}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                           </button>
                         );
                       })}
@@ -1445,13 +1658,8 @@ export function WeekModule() {
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={isReadOnly}
                                     onClick={() => openEditTaskModal(task.id)}
-                                    className={`min-w-0 flex-1 text-left ${
-                                      isReadOnly
-                                        ? "cursor-default"
-                                        : "cursor-pointer"
-                                    }`}
+                                    className="min-w-0 flex-1 text-left cursor-pointer"
                                   >
                                     <p
                                       className={`text-xs font-medium leading-snug line-clamp-2 break-words ${
@@ -1485,7 +1693,18 @@ export function WeekModule() {
                                     <Repeat className="h-3 w-3 shrink-0 text-[var(--accent-purple-text)]" />
                                   )}
                                 </div>
-                                {hasCollaborators && task.updatedByName && (
+                                {isCollaborativeSpace &&
+                                  task.assignees &&
+                                  task.assignees.length > 0 && (
+                                    <div className="mt-1.5 pl-0.5">
+                                      <AssigneeBadges
+                                        assignees={task.assignees}
+                                        maxVisible={2}
+                                        compact
+                                      />
+                                    </div>
+                                  )}
+                                {isCollaborativeSpace && task.updatedByName && (
                                   <p className="mt-1 truncate pl-0.5 text-[10px] text-[var(--text-secondary)]">
                                     Editado por {task.updatedByName}
                                   </p>
@@ -1583,14 +1802,14 @@ export function WeekModule() {
               {inboxTasks.length === 0 ? (
                 <div className="mt-4 rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
                   <p className="text-xs text-[var(--text-secondary)]">
-                    {resolvedTagFilter !== "all"
-                      ? "Nenhuma tarefa no backlog com esta etiqueta."
+                    {hasActiveFilter
+                      ? "Nenhuma tarefa no backlog neste filtro."
                       : "Nenhuma tarefa no backlog. Tudo o que precisa ser feito já está agendado."}
                   </p>
-                  {resolvedTagFilter !== "all" && (
+                  {hasActiveFilter && (
                     <button
                       type="button"
-                      onClick={() => setTagFilter("all")}
+                      onClick={clearAllFilters}
                       className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3.5 py-1 text-xs font-semibold text-[var(--text-primary)] cursor-pointer shrink-0"
                     >
                       Limpar filtro
@@ -1637,27 +1856,34 @@ export function WeekModule() {
 
                           <button
                             type="button"
-                            disabled={isReadOnly}
                             onClick={() => openEditTaskModal(task.id)}
-                            className={`min-w-0 flex-1 py-1 text-left ${
-                              isReadOnly ? "cursor-default" : "cursor-pointer"
-                            }`}
+                            className="min-w-0 flex-1 py-1 text-left cursor-pointer"
                           >
                             <p
                               className={`text-sm truncate ${
                                 task.completed
                                   ? "line-through text-[var(--text-secondary)]"
-                                  : `font-medium text-[var(--text-primary)] ${!isReadOnly ? "hover:text-[var(--accent-lime-text)] transition-colors" : ""}`
+                                  : "font-medium text-[var(--text-primary)] hover:text-[var(--accent-lime-text)] transition-colors"
                               }`}
                             >
                               {task.title}
                             </p>
-                            {hasCollaborators && task.updatedByName && (
+                            {isCollaborativeSpace && task.updatedByName && (
                               <p className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
                                 Editado por {task.updatedByName}
                               </p>
                             )}
                           </button>
+
+                          {isCollaborativeSpace && (
+                            <span className="hidden sm:inline-flex shrink-0">
+                              <AssigneeBadges
+                                assignees={task.assignees}
+                                maxVisible={2}
+                                compact
+                              />
+                            </span>
+                          )}
 
                           <span
                             className={`hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium shrink-0 ${catMeta.badge}`}
@@ -1885,14 +2111,14 @@ export function WeekModule() {
               {selectedDayTasks.length === 0 ? (
                 <div className="mt-5 rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-6 text-center">
                   <p className="text-xs text-[var(--text-secondary)]">
-                    {resolvedTagFilter !== "all"
-                      ? "Nenhuma tarefa nesta etiqueta neste dia."
+                    {hasActiveFilter
+                      ? "Nenhuma tarefa neste filtro neste dia."
                       : `Nenhuma tarefa agendada para ${formatShortPtBrDate(selectedMonthDay)}.`}
                   </p>
-                  {resolvedTagFilter !== "all" && (
+                  {hasActiveFilter && (
                     <button
                       type="button"
-                      onClick={() => setTagFilter("all")}
+                      onClick={clearAllFilters}
                       className="mt-2.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3.5 py-1 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
                     >
                       Limpar filtro
@@ -1932,11 +2158,8 @@ export function WeekModule() {
                         </button>
                         <button
                           type="button"
-                          disabled={isReadOnly}
                           onClick={() => openEditTaskModal(task.id)}
-                          className={`min-w-0 flex-1 text-left ${
-                            isReadOnly ? "cursor-default" : "cursor-pointer"
-                          }`}
+                          className="min-w-0 flex-1 text-left cursor-pointer"
                         >
                           <p
                             className={`text-xs font-medium truncate ${
@@ -1955,12 +2178,23 @@ export function WeekModule() {
                             {task.time && (
                               <span className="tabular-nums">{task.time}</span>
                             )}
-                            {hasCollaborators && task.updatedByName && (
+                            {isCollaborativeSpace && task.updatedByName && (
                               <span className="text-[var(--text-secondary)]">
                                 · Editado por {task.updatedByName}
                               </span>
                             )}
                           </div>
+                          {isCollaborativeSpace &&
+                            task.assignees &&
+                            task.assignees.length > 0 && (
+                              <div className="mt-1.5">
+                                <AssigneeBadges
+                                  assignees={task.assignees}
+                                  maxVisible={2}
+                                  compact
+                                />
+                              </div>
+                            )}
                         </button>
                       </div>
                     );
@@ -1973,86 +2207,193 @@ export function WeekModule() {
       </AnimatePresence>
 
       {/* Unified Trello-style Task Create / Edit Modal */}
-      <GlassModal
-        open={isTaskModalOpen}
-        onClose={() => setTaskModalState(null)}
-        title={
-          taskModalState?.mode === "edit"
-            ? "Detalhes da tarefa"
-            : "Nova tarefa"
-        }
-        description={
-          taskModalState?.mode === "edit"
-            ? "Edite descrição, etiqueta, checklist interna, prazos e recorrência."
-            : "Defina título, descrição, etiqueta, checklist interna, prazos e recorrência."
-        }
-        maxWidthClass="max-w-xl"
-        footer={
-          <div className="flex items-center justify-between gap-2">
-            {taskModalState?.mode === "edit" && editingTask ? (
-              <button
-                type="button"
-                onClick={() => {
-                  deleteTask(editingTask.id);
-                  setTaskModalState(null);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Excluir</span>
-              </button>
-            ) : (
-              <span />
-            )}
+      {(() => {
+        const showActivityPanel = Boolean(
+          isCollaborativeSpace &&
+            taskModalState?.mode === "edit" &&
+            editingTask
+        );
+        const activityEntriesCount = editingTask?.activityHistory?.length ?? 0;
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setTaskModalState(null)}
-                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="trello-task-form"
-                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
-              >
-                {taskModalState?.mode === "edit"
-                  ? "Salvar alterações"
-                  : "Criar tarefa"}
-              </button>
-            </div>
-          </div>
-        }
-      >
-        {isTaskModalOpen && taskModalState && (
-          <TaskTrelloModalContent
-            key={
-              taskModalState.mode === "edit"
-                ? taskModalState.taskId
-                : `create-${taskModalState.initialDateKey}`
-            }
-            formId="trello-task-form"
-            task={taskModalState.mode === "edit" ? editingTask : null}
-            initialDateKey={
-              taskModalState.mode === "create"
-                ? taskModalState.initialDateKey
-                : todayKey
-            }
-            initialCategory={defaultCreateCategory}
-            categories={state.taskCategories}
+        return (
+          <GlassModal
+            open={isTaskModalOpen}
             onClose={() => setTaskModalState(null)}
-            onSave={(payload) => {
-              if (taskModalState.mode === "edit" && editingTask) {
-                updateTask(editingTask.id, payload);
-              } else {
-                addTask(payload);
-              }
-            }}
-          />
-        )}
-      </GlassModal>
+            title={
+              taskModalState?.mode === "edit"
+                ? "Detalhes da tarefa"
+                : "Nova tarefa"
+            }
+            description={
+              isReadOnly
+                ? "Visualização em Modo Leitura dos detalhes, responsáveis e histórico."
+                : taskModalState?.mode === "edit"
+                  ? "Edite descrição, etiqueta, checklist interna, prazos e recorrência."
+                  : "Defina título, descrição, etiqueta, checklist interna, prazos e recorrência."
+            }
+            maxWidthClass={showActivityPanel ? "max-w-4xl" : "max-w-xl"}
+            footer={
+              isReadOnly ? (
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setTaskModalState(null)}
+                    className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-5 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  {taskModalState?.mode === "edit" && editingTask ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        deleteTask(editingTask.id);
+                        setTaskModalState(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Excluir</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setTaskModalState(null)}
+                      className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      form="trello-task-form"
+                      className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
+                    >
+                      {taskModalState?.mode === "edit"
+                        ? "Salvar alterações"
+                        : "Criar tarefa"}
+                    </button>
+                  </div>
+                </div>
+              )
+            }
+          >
+            {isTaskModalOpen && taskModalState && (
+              showActivityPanel && editingTask ? (
+                <div className="space-y-4">
+                  {/* Mobile 2-tab switch (CSS-toggled to preserve unsaved form edits) */}
+                  <div
+                    role="tablist"
+                    aria-label="Seções da tarefa"
+                    className="grid grid-cols-2 gap-1.5 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-1 lg:hidden"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mobileModalTab === "details"}
+                      onClick={() => setMobileModalTab("details")}
+                      className={`rounded-xl px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                        mobileModalTab === "details"
+                          ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--text-primary)]"
+                          : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      Detalhes
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mobileModalTab === "activity"}
+                      onClick={() => setMobileModalTab("activity")}
+                      className={`rounded-xl px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+                        mobileModalTab === "activity"
+                          ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--text-primary)]"
+                          : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      Atividade ({activityEntriesCount})
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.95fr)] gap-6 items-start">
+                    <div
+                      className={
+                        mobileModalTab === "details" ? "block" : "hidden lg:block"
+                      }
+                    >
+                      <TaskTrelloModalContent
+                        key={editingTask.id}
+                        formId="trello-task-form"
+                        task={editingTask}
+                        initialDateKey={todayKey}
+                        initialCategory={defaultCreateCategory}
+                        categories={state.taskCategories}
+                        isCollaborativeSpace={isCollaborativeSpace}
+                        participants={weekParticipants}
+                        readOnly={isReadOnly}
+                        onFormInvalid={() => setMobileModalTab("details")}
+                        onClose={() => setTaskModalState(null)}
+                        onSave={(payload) => {
+                          updateTask(editingTask.id, payload);
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      className={
+                        mobileModalTab === "activity" ? "block" : "hidden lg:block"
+                      }
+                    >
+                      <ItemActivityPanel
+                        key={editingTask.id}
+                        entries={editingTask.activityHistory ?? []}
+                        onAddComment={(text) =>
+                          addTaskComment(editingTask.id, text)
+                        }
+                        isReadOnly={isReadOnly}
+                        emptyHint="Nenhuma atividade registrada nesta tarefa ainda."
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <TaskTrelloModalContent
+                  key={
+                    taskModalState.mode === "edit"
+                      ? taskModalState.taskId
+                      : `create-${taskModalState.initialDateKey}`
+                  }
+                  formId="trello-task-form"
+                  task={taskModalState.mode === "edit" ? editingTask : null}
+                  initialDateKey={
+                    taskModalState.mode === "create"
+                      ? taskModalState.initialDateKey
+                      : todayKey
+                  }
+                  initialCategory={defaultCreateCategory}
+                  categories={state.taskCategories}
+                  isCollaborativeSpace={isCollaborativeSpace}
+                  participants={weekParticipants}
+                  readOnly={isReadOnly}
+                  onClose={() => setTaskModalState(null)}
+                  onSave={(payload) => {
+                    if (taskModalState.mode === "edit" && editingTask) {
+                      updateTask(editingTask.id, payload);
+                    } else {
+                      addTask(payload);
+                    }
+                  }}
+                />
+              )
+            )}
+          </GlassModal>
+        );
+      })()}
 
       {/* Editable Categories / Tags Modal */}
       <GlassModal
