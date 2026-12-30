@@ -43,6 +43,7 @@ import {
   createInitialStateFromOnboarding,
   DEFAULT_STORAGE_KEY,
   fetchCloudWorkspace,
+  getContentPlatforms,
   getUserStorageKey,
   loadStateForKey,
   migrateState,
@@ -1881,6 +1882,7 @@ export function CreativeLifeProvider({
       return {};
     }
     return {
+      updatedById: userId,
       updatedByName: resolvedActorName,
       updatedAt: new Date().toISOString(),
     };
@@ -1944,6 +1946,9 @@ export function CreativeLifeProvider({
         completedDates: [],
         ...(cleanAssignees ? { assignees: cleanAssignees } : {}),
         ...(initialHistory ? { activityHistory: initialHistory } : {}),
+        ...(userId && !sandboxMode && isSupabaseEnabled
+          ? { createdById: userId }
+          : {}),
         ...authorStamp(),
       };
       const hadZeroTasksBefore = latestStateRef.current.tasks.length === 0;
@@ -2144,6 +2149,10 @@ export function CreativeLifeProvider({
                   ),
                 }
               : {};
+          const completedByPatch =
+            userId && !sandboxMode && isSupabaseEnabled
+              ? { completedById: becameCompleted ? userId : undefined }
+              : {};
           if (t.recurrence && t.recurrence.type !== "none") {
             const dates = t.completedDates ?? [];
             const exists = dates.includes(targetKey);
@@ -2152,11 +2161,18 @@ export function CreativeLifeProvider({
               completedDates: exists
                 ? dates.filter((d) => d !== targetKey)
                 : [...dates, targetKey],
+              ...completedByPatch,
               ...nextHistory,
               ...stamp,
             };
           }
-          return { ...t, completed: !t.completed, ...nextHistory, ...stamp };
+          return {
+            ...t,
+            completed: !t.completed,
+            ...completedByPatch,
+            ...nextHistory,
+            ...stamp,
+          };
         }),
       }));
       if (existing) {
@@ -2175,8 +2191,11 @@ export function CreativeLifeProvider({
       buildActivityEntry,
       commitState,
       isCollaborativeSpace,
+      isSupabaseEnabled,
       logActivity,
+      sandboxMode,
       todayKey,
+      userId,
     ]
   );
 
@@ -3068,6 +3087,10 @@ export function CreativeLifeProvider({
     ) => {
       if (isReadOnlyRef.current) return;
       const cleanAssignees = sanitizeAssigneesInput(item.assignees);
+      const normalizedPlatforms = getContentPlatforms({
+        platform: item.platform ?? item.platforms?.[0] ?? "instagram",
+        platforms: item.platforms,
+      });
       const initialHistory = isCollaborativeSpace
         ? [
             ...(cleanAssignees
@@ -3084,11 +3107,15 @@ export function CreativeLifeProvider({
 
       const created: ContentItem = {
         ...item,
-        platform: item.platform ?? "instagram",
+        platform: normalizedPlatforms[0],
+        platforms: normalizedPlatforms,
         id: createId("content"),
         createdAt: new Date().toISOString(),
         ...(cleanAssignees ? { assignees: cleanAssignees } : { assignees: undefined }),
         ...(initialHistory ? { activityHistory: initialHistory } : {}),
+        ...(userId && !sandboxMode && isSupabaseEnabled
+          ? { createdById: userId }
+          : {}),
         ...authorStamp(),
       };
       commitState((prev) => ({
@@ -3111,7 +3138,10 @@ export function CreativeLifeProvider({
       buildActivityEntry,
       commitState,
       isCollaborativeSpace,
+      isSupabaseEnabled,
       logActivity,
+      sandboxMode,
+      userId,
     ]
   );
 
@@ -3127,6 +3157,19 @@ export function CreativeLifeProvider({
       };
       if (patch.assignees !== undefined) {
         normalizedPatch.assignees = sanitizeAssigneesInput(patch.assignees);
+      }
+      if (patch.platforms !== undefined || patch.platform !== undefined) {
+        const nextPlatforms = getContentPlatforms({
+          platform:
+            patch.platform ??
+            patch.platforms?.[0] ??
+            existing?.platform ??
+            "instagram",
+          platforms:
+            patch.platforms ?? (patch.platform ? [patch.platform] : undefined),
+        });
+        normalizedPatch.platforms = nextPlatforms;
+        normalizedPatch.platform = nextPlatforms[0];
       }
 
       const logMessages: string[] = [];
@@ -3177,11 +3220,16 @@ export function CreativeLifeProvider({
           logMessages.push("atualizou o checklist");
         }
 
+        const platformsChanged =
+          (patch.platforms !== undefined || patch.platform !== undefined) &&
+          JSON.stringify(getContentPlatforms(existing)) !==
+            JSON.stringify(
+              normalizedPatch.platforms ?? getContentPlatforms(existing)
+            );
         const detailsChanged =
           (patch.title !== undefined &&
             patch.title.trim() !== existing.title.trim()) ||
-          (patch.platform !== undefined &&
-            patch.platform !== existing.platform) ||
+          platformsChanged ||
           (patch.format !== undefined && patch.format !== existing.format) ||
           (patch.pillar !== undefined && patch.pillar !== existing.pillar);
         if (detailsChanged) {

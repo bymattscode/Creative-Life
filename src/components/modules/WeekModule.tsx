@@ -30,7 +30,10 @@ import {
   isTaskCompletedOnDate,
   parseDateKey,
 } from "@/lib/date-utils";
-import type { WorkspaceParticipant } from "@/lib/collaboration/types";
+import {
+  matchesActorActivity,
+  type WorkspaceParticipant,
+} from "@/lib/collaboration/types";
 import {
   TASK_TAG_COLOR_CLASSES,
   type CollaborativeAssignee,
@@ -652,6 +655,7 @@ export function WeekModule() {
     currentDate,
     isCollaborativeSpace,
     getParticipantsForModule,
+    activityEntries,
     isReadOnly,
     addTask,
     updateTask,
@@ -665,6 +669,9 @@ export function WeekModule() {
   const [view, setView] = useState<AgendaViewMode>("today");
   const [tagFilter, setTagFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  const [personFilterMode, setPersonFilterMode] = useState<
+    "assigned" | "activity"
+  >("assigned");
   const [mobileModalTab, setMobileModalTab] = useState<"details" | "activity">(
     "details"
   );
@@ -719,7 +726,22 @@ export function WeekModule() {
   const clearAllFilters = () => {
     setTagFilter("all");
     setAssigneeFilter("all");
+    setPersonFilterMode("assigned");
   };
+
+  const selectedPersonActorId =
+    resolvedAssigneeFilter === "mine"
+      ? currentUserId
+      : resolvedAssigneeFilter !== "all"
+        ? resolvedAssigneeFilter
+        : null;
+
+  const selectedPersonActorName = useMemo(() => {
+    if (!selectedPersonActorId) return null;
+    return (
+      weekParticipants.find((p) => p.id === selectedPersonActorId)?.name ?? null
+    );
+  }, [selectedPersonActorId, weekParticipants]);
 
   const categorySelectOptions = useMemo(
     () =>
@@ -754,25 +776,35 @@ export function WeekModule() {
     [weekDays]
   );
 
-  // All tasks filtered by active tag + assignee filters
+  // All tasks filtered by active tag + collaborator filters
   const tagFilteredTasks = useMemo(() => {
     return state.tasks.filter((t) => {
       if (resolvedTagFilter !== "all" && t.category !== resolvedTagFilter) {
         return false;
       }
-      if (resolvedAssigneeFilter === "mine") {
+      if (selectedPersonActorId) {
+        if (personFilterMode === "activity") {
+          return matchesActorActivity(
+            t,
+            selectedPersonActorId,
+            selectedPersonActorName,
+            activityEntries
+          );
+        }
         return Boolean(
-          currentUserId && t.assignees?.some((a) => a.id === currentUserId)
-        );
-      }
-      if (resolvedAssigneeFilter !== "all") {
-        return Boolean(
-          t.assignees?.some((a) => a.id === resolvedAssigneeFilter)
+          t.assignees?.some((a) => a.id === selectedPersonActorId)
         );
       }
       return true;
     });
-  }, [state.tasks, resolvedTagFilter, resolvedAssigneeFilter, currentUserId]);
+  }, [
+    state.tasks,
+    resolvedTagFilter,
+    selectedPersonActorId,
+    selectedPersonActorName,
+    personFilterMode,
+    activityEntries,
+  ]);
 
   // All tasks occurring today (unfiltered for ProgressRing)
   const allTodayTasks = useMemo(
@@ -793,19 +825,29 @@ export function WeekModule() {
       if (resolvedTagFilter !== "all" && t.category !== resolvedTagFilter) {
         return false;
       }
-      if (resolvedAssigneeFilter === "mine") {
+      if (selectedPersonActorId) {
+        if (personFilterMode === "activity") {
+          return matchesActorActivity(
+            t,
+            selectedPersonActorId,
+            selectedPersonActorName,
+            activityEntries
+          );
+        }
         return Boolean(
-          currentUserId && t.assignees?.some((a) => a.id === currentUserId)
-        );
-      }
-      if (resolvedAssigneeFilter !== "all") {
-        return Boolean(
-          t.assignees?.some((a) => a.id === resolvedAssigneeFilter)
+          t.assignees?.some((a) => a.id === selectedPersonActorId)
         );
       }
       return true;
     });
-  }, [allTodayTasks, resolvedTagFilter, resolvedAssigneeFilter, currentUserId]);
+  }, [
+    allTodayTasks,
+    resolvedTagFilter,
+    selectedPersonActorId,
+    selectedPersonActorName,
+    personFilterMode,
+    activityEntries,
+  ]);
 
   const tomorrowKey = useMemo(() => addDays(todayKey, 1), [todayKey]);
 
@@ -1099,15 +1141,18 @@ export function WeekModule() {
           })}
         </div>
 
-        {/* Collaborative Assignee Filter Bar (ONLY when isCollaborativeSpace) */}
+        {/* Collaborative Person Filter Bar (ONLY when isCollaborativeSpace) */}
         {isCollaborativeSpace && weekParticipants.length > 0 && (
           <div
-            aria-label="Filtrar tarefas por responsável"
+            aria-label="Filtrar tarefas por colaborador"
             className="flex flex-wrap items-center gap-1.5"
           >
             <button
               type="button"
-              onClick={() => setAssigneeFilter("all")}
+              onClick={() => {
+                setAssigneeFilter("all");
+                setPersonFilterMode("assigned");
+              }}
               aria-pressed={resolvedAssigneeFilter === "all"}
               className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                 resolvedAssigneeFilter === "all"
@@ -1120,11 +1165,11 @@ export function WeekModule() {
 
             <button
               type="button"
-              onClick={() =>
-                setAssigneeFilter(
-                  resolvedAssigneeFilter === "mine" ? "all" : "mine"
-                )
-              }
+              onClick={() => {
+                const next = resolvedAssigneeFilter === "mine" ? "all" : "mine";
+                setAssigneeFilter(next);
+                if (next === "all") setPersonFilterMode("assigned");
+              }}
               aria-pressed={resolvedAssigneeFilter === "mine"}
               className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                 resolvedAssigneeFilter === "mine"
@@ -1143,9 +1188,11 @@ export function WeekModule() {
                   <button
                     key={participant.id}
                     type="button"
-                    onClick={() =>
-                      setAssigneeFilter(active ? "all" : participant.id)
-                    }
+                    onClick={() => {
+                      const next = active ? "all" : participant.id;
+                      setAssigneeFilter(next);
+                      if (next === "all") setPersonFilterMode("assigned");
+                    }}
                     aria-pressed={active}
                     className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                       active
@@ -1168,6 +1215,41 @@ export function WeekModule() {
                   </button>
                 );
               })}
+
+            {resolvedAssigneeFilter !== "all" && (
+              <div
+                role="group"
+                aria-label="Modo de filtro por colaborador"
+                className="inline-flex items-center rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.10] p-0.5 ml-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={personFilterMode === "assigned"}
+                  onClick={() => setPersonFilterMode("assigned")}
+                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                    personFilterMode === "assigned"
+                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Responsável
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={personFilterMode === "activity"}
+                  onClick={() => setPersonFilterMode("activity")}
+                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                    personFilterMode === "activity"
+                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {resolvedAssigneeFilter === "mine"
+                    ? "Feito por mim"
+                    : "Feito por ela"}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>

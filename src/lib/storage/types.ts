@@ -87,6 +87,9 @@ export interface TaskItem {
   recurrence?: TaskRecurrence;
   completedDates?: string[]; // Per-date completions for recurring tasks
   googleEventId?: string;
+  createdById?: string;
+  updatedById?: string;
+  completedById?: string;
   updatedByName?: string;
   updatedAt?: string;
   assignees?: CollaborativeAssignee[];
@@ -255,6 +258,7 @@ export interface ContentItem {
   id: string;
   title: string;
   platform: SocialPlatform;
+  platforms?: SocialPlatform[];
   format: ContentFormat;
   pillar: string;
   stage: ContentStage;
@@ -263,10 +267,47 @@ export interface ContentItem {
   script: string;
   checklist: ContentChecklistItem[];
   createdAt: string;
+  createdById?: string;
+  updatedById?: string;
   updatedByName?: string;
   updatedAt?: string;
   assignees?: CollaborativeAssignee[];
   activityHistory?: ItemActivityEntry[];
+}
+
+const VALID_SOCIAL_PLATFORMS_SET = new Set<SocialPlatform>([
+  "instagram",
+  "tiktok",
+  "youtube",
+  "linkedin",
+  "x",
+  "threads",
+]);
+
+export function getContentPlatforms(
+  item: Pick<ContentItem, "platform" | "platforms">
+): SocialPlatform[] {
+  const seen = new Set<SocialPlatform>();
+  const result: SocialPlatform[] = [];
+
+  if (Array.isArray(item.platforms)) {
+    for (const p of item.platforms) {
+      if (VALID_SOCIAL_PLATFORMS_SET.has(p) && !seen.has(p)) {
+        seen.add(p);
+        result.push(p);
+      }
+    }
+  }
+
+  if (
+    result.length === 0 &&
+    item.platform &&
+    VALID_SOCIAL_PLATFORMS_SET.has(item.platform)
+  ) {
+    result.push(item.platform);
+  }
+
+  return result.length > 0 ? result : ["instagram"];
 }
 
 export interface AppState {

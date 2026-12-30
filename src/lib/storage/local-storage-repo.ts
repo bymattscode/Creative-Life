@@ -170,6 +170,13 @@ function safeOptionalAuthorName(raw: unknown): string | undefined {
   return cleaned.length > 0 ? cleaned.slice(0, 80) : undefined;
 }
 
+function safeOptionalUserId(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.replace(CONTROL_CHARS_RE, "").trim();
+  if (!cleaned || FORBIDDEN_KEYS.has(cleaned)) return undefined;
+  return cleaned.slice(0, 80);
+}
+
 function safeOptionalIsoTimestamp(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
@@ -301,6 +308,33 @@ function migrateContentPlatform(rawPlatform: unknown): SocialPlatform {
   return "instagram";
 }
 
+function migrateContentPlatforms(
+  rawPlatforms: unknown,
+  rawPlatform: unknown
+): SocialPlatform[] {
+  const seen = new Set<SocialPlatform>();
+  const parsed: SocialPlatform[] = [];
+
+  if (Array.isArray(rawPlatforms)) {
+    for (const p of rawPlatforms) {
+      if (
+        typeof p === "string" &&
+        VALID_PLATFORMS.has(p as SocialPlatform) &&
+        !seen.has(p as SocialPlatform)
+      ) {
+        seen.add(p as SocialPlatform);
+        parsed.push(p as SocialPlatform);
+      }
+    }
+  }
+
+  if (parsed.length > 0) {
+    return parsed;
+  }
+
+  return [migrateContentPlatform(rawPlatform)];
+}
+
 function migrateContentStage(rawStage: unknown): ContentStage {
   if (
     typeof rawStage === "string" &&
@@ -371,10 +405,13 @@ export function migrateState(raw: Partial<AppState>): AppState {
         }))
       : [];
 
+    const platforms = migrateContentPlatforms(entry.platforms, entry.platform);
+
     return {
       id: safeId(entry.id, "content", idx),
       title: safeString(entry.title, "", 500),
-      platform: migrateContentPlatform(entry.platform),
+      platform: platforms[0],
+      platforms,
       format: migrateContentFormat(entry.format),
       pillar: safeString(entry.pillar, "", 200),
       stage: migrateContentStage(entry.stage),
@@ -384,6 +421,8 @@ export function migrateState(raw: Partial<AppState>): AppState {
       checklist,
       createdAt:
         safeOptionalString(entry.createdAt, 64) ?? fallback.profile.createdAt,
+      createdById: safeOptionalUserId(entry.createdById),
+      updatedById: safeOptionalUserId(entry.updatedById),
       updatedByName: safeOptionalAuthorName(entry.updatedByName),
       updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
       assignees: sanitizeAssignees(entry.assignees),
@@ -457,6 +496,9 @@ export function migrateState(raw: Partial<AppState>): AppState {
             .filter((d) => d.length > 0 && d.length <= 32)
         : [],
       googleEventId,
+      createdById: safeOptionalUserId(entry.createdById),
+      updatedById: safeOptionalUserId(entry.updatedById),
+      completedById: safeOptionalUserId(entry.completedById),
       updatedByName: safeOptionalAuthorName(entry.updatedByName),
       updatedAt: safeOptionalIsoTimestamp(entry.updatedAt),
       assignees: sanitizeAssignees(entry.assignees),

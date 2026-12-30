@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { History, RefreshCw } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
+import { getAssigneeFirstName } from "@/components/sharing/AssigneePicker";
 import {
   SHAREABLE_MODULE_LABELS,
   type ActivityAction,
@@ -51,15 +53,56 @@ function getModuleLabel(mod: ShareableModuleId | "workspace"): string {
 }
 
 export function RecentActivityPopover() {
+  const { user } = useAuth();
   const {
     hasCollaborators,
     activityEntries,
+    activityActors,
     isActivityLoading,
     refreshActivity,
   } = useCreativeLife();
 
   const [open, setOpen] = useState(false);
+  const [actorFilter, setActorFilter] = useState<string>("all");
   const containerRef = useRef<HTMLDivElement>(null);
+  const currentUserId = user?.id ?? null;
+
+  const filterActors = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const actor of activityActors) {
+      if (actor.id && !map.has(actor.id)) {
+        map.set(actor.id, actor.name);
+      }
+    }
+    for (const entry of activityEntries) {
+      if (entry.actorId && !map.has(entry.actorId)) {
+        map.set(entry.actorId, entry.actorName);
+      }
+    }
+    const list = Array.from(map.entries()).map(([id, name]) => ({
+      id,
+      label: id === currentUserId ? "Você" : getAssigneeFirstName(name),
+      fullName: name,
+    }));
+    list.sort((a, b) => {
+      if (a.id === currentUserId) return -1;
+      if (b.id === currentUserId) return 1;
+      return a.label.localeCompare(b.label, "pt-BR");
+    });
+    return list;
+  }, [activityActors, activityEntries, currentUserId]);
+
+  const resolvedActorFilter =
+    actorFilter === "all" || filterActors.some((a) => a.id === actorFilter)
+      ? actorFilter
+      : "all";
+
+  const filteredEntries = useMemo(() => {
+    if (resolvedActorFilter === "all") return activityEntries;
+    return activityEntries.filter(
+      (entry) => entry.actorId === resolvedActorFilter
+    );
+  }, [activityEntries, resolvedActorFilter]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,17 +190,61 @@ export function RecentActivityPopover() {
               </button>
             </div>
 
-            {activityEntries.length === 0 ? (
+            {filterActors.length > 0 && (
+              <div
+                role="group"
+                aria-label="Filtrar atividades por colaborador"
+                className="flex items-center gap-1 overflow-x-auto py-2 border-b border-[var(--border-glass)]"
+              >
+                <button
+                  type="button"
+                  aria-pressed={resolvedActorFilter === "all"}
+                  onClick={() => setActorFilter("all")}
+                  className={`shrink-0 rounded-full border px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                    resolvedActorFilter === "all"
+                      ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                      : "border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Todos
+                </button>
+                {filterActors.map((actor) => {
+                  const active = resolvedActorFilter === actor.id;
+                  return (
+                    <button
+                      key={actor.id}
+                      type="button"
+                      title={actor.fullName}
+                      aria-pressed={active}
+                      onClick={() =>
+                        setActorFilter(active ? "all" : actor.id)
+                      }
+                      className={`shrink-0 rounded-full border px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                          : "border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {actor.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {filteredEntries.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="text-xs text-[var(--text-secondary)]">
                   {isActivityLoading
                     ? "Carregando histórico..."
-                    : "Nenhuma atividade registrada ainda."}
+                    : resolvedActorFilter !== "all"
+                      ? "Nenhuma atividade deste colaborador ainda."
+                      : "Nenhuma atividade registrada ainda."}
                 </p>
               </div>
             ) : (
               <ul className="mt-2 max-h-80 space-y-1.5 overflow-y-auto pr-0.5">
-                {activityEntries.slice(0, 30).map((entry) => {
+                {filteredEntries.slice(0, 30).map((entry) => {
                   const verb = ACTION_VERBS[entry.action] ?? "atualizou";
                   return (
                     <li

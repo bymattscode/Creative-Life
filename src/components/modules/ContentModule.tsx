@@ -11,11 +11,16 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { formatShortPtBrDate } from "@/lib/date-utils";
-import type { WorkspaceParticipant } from "@/lib/collaboration/types";
+import {
+  matchesActorActivity,
+  type WorkspaceParticipant,
+} from "@/lib/collaboration/types";
 import {
   CONTENT_FORMAT_META,
+  getContentPlatforms,
   SOCIAL_PLATFORM_META,
   type CollaborativeAssignee,
   type ContentChecklistItem,
@@ -27,6 +32,8 @@ import {
 import {
   AssigneeBadges,
   AssigneePicker,
+  getAssigneeFirstName,
+  getAssigneeInitials,
 } from "@/components/sharing/AssigneePicker";
 import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -107,8 +114,8 @@ function ContentEditorContent({
   ) => void;
 }) {
   const [title, setTitle] = useState(editingItem?.title ?? "");
-  const [platform, setPlatform] = useState<SocialPlatform>(
-    editingItem?.platform ?? "instagram"
+  const [platforms, setPlatforms] = useState<SocialPlatform[]>(() =>
+    editingItem ? getContentPlatforms(editingItem) : ["instagram"]
   );
   const [format, setFormat] = useState<ContentFormat>(
     editingItem?.format ?? "reels"
@@ -149,15 +156,29 @@ function ContentEditorContent({
     setCheckDraft("");
   };
 
+  const togglePlatform = (p: SocialPlatform) => {
+    if (readOnly) return;
+    setPlatforms((prev) => {
+      if (prev.includes(p)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((item) => item !== p);
+      }
+      return [...prev, p];
+    });
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (readOnly) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
+    const safePlatforms: SocialPlatform[] =
+      platforms.length > 0 ? platforms : ["instagram"];
     onSave(
       {
         title: cleanTitle,
-        platform,
+        platform: safePlatforms[0],
+        platforms: safePlatforms,
         format,
         stage,
         pillar: pillar.trim() || "Geral",
@@ -198,31 +219,58 @@ function ContentEditorContent({
         />
       </div>
 
-      {/* Visual 6-Platform Selector with Official SVG Brand Logos */}
+      {/* Visual 6-Platform Multi-Selector with Official SVG Brand Logos */}
       <div>
-        <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-          Rede social
-        </label>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <label className="block text-xs font-medium text-[var(--text-secondary)]">
+            Redes sociais
+          </label>
+          <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+            {platforms.length > 1
+              ? `${platforms.length} selecionadas`
+              : "Selecione 1 ou mais redes"}
+          </span>
+        </div>
+        <div
+          role="group"
+          aria-label="Selecionar uma ou mais redes sociais"
+          className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+        >
           {PLATFORMS.map((p) => {
-            const active = platform === p;
+            const active = platforms.includes(p);
+            const isOnlySelected = active && platforms.length === 1;
             return (
               <button
                 key={p}
                 type="button"
                 disabled={readOnly}
-                onClick={() => setPlatform(p)}
+                onClick={() => togglePlatform(p)}
                 aria-pressed={active}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                title={
+                  isOnlySelected
+                    ? "Mantenha pelo menos uma rede selecionada"
+                    : SOCIAL_PLATFORM_META[p].label
+                }
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors shadow-none ${
                   readOnly ? "cursor-default" : "cursor-pointer"
                 } ${
                   active
                     ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                    : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                    : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-primary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
                 }`}
               >
-                <SocialPlatformIcon platform={p} className="h-4 w-4 shrink-0" />
-                <span className="truncate">{SOCIAL_PLATFORM_META[p].label}</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  <SocialPlatformIcon
+                    platform={p}
+                    className="h-4 w-4 shrink-0"
+                  />
+                  <span className="truncate">
+                    {SOCIAL_PLATFORM_META[p].label}
+                  </span>
+                </span>
+                {active && (
+                  <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.75]" />
+                )}
               </button>
             );
           })}
@@ -446,11 +494,13 @@ function ContentEditorContent({
 }
 
 export function ContentModule() {
+  const { user } = useAuth();
   const {
     state,
     todayKey,
     isCollaborativeSpace,
     getParticipantsForModule,
+    activityEntries,
     isReadOnly,
     addContentItem,
     updateContentItem,
@@ -459,9 +509,15 @@ export function ContentModule() {
     deleteContentItem,
   } = useCreativeLife();
 
+  const currentUserId = user?.id ?? null;
+
   const [view, setView] = useState<ContentViewMode>("kanban");
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<ScheduleFilter>("all");
+  const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  const [personFilterMode, setPersonFilterMode] = useState<
+    "assigned" | "activity"
+  >("assigned");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [mobileModalTab, setMobileModalTab] = useState<"details" | "activity">(
@@ -472,6 +528,31 @@ export function ContentModule() {
     () => (isCollaborativeSpace ? getParticipantsForModule("content") : []),
     [isCollaborativeSpace, getParticipantsForModule]
   );
+
+  const resolvedAssigneeFilter = useMemo(() => {
+    if (!isCollaborativeSpace) return "all";
+    if (assigneeFilter === "all" || assigneeFilter === "mine") {
+      return assigneeFilter;
+    }
+    return contentParticipants.some((p) => p.id === assigneeFilter)
+      ? assigneeFilter
+      : "all";
+  }, [isCollaborativeSpace, assigneeFilter, contentParticipants]);
+
+  const selectedPersonActorId =
+    resolvedAssigneeFilter === "mine"
+      ? currentUserId
+      : resolvedAssigneeFilter !== "all"
+        ? resolvedAssigneeFilter
+        : null;
+
+  const selectedPersonActorName = useMemo(() => {
+    if (!selectedPersonActorId) return null;
+    return (
+      contentParticipants.find((p) => p.id === selectedPersonActorId)?.name ??
+      null
+    );
+  }, [selectedPersonActorId, contentParticipants]);
 
   const editingItem = useMemo(
     () =>
@@ -491,9 +572,36 @@ export function ContentModule() {
   const wasDraggingRef = useRef(false);
 
   const visibleContentItems = useMemo(() => {
-    if (platformFilter === "all") return state.contentItems;
-    return state.contentItems.filter((c) => c.platform === platformFilter);
-  }, [state.contentItems, platformFilter]);
+    return state.contentItems.filter((c) => {
+      if (
+        platformFilter !== "all" &&
+        !getContentPlatforms(c).includes(platformFilter)
+      ) {
+        return false;
+      }
+      if (selectedPersonActorId) {
+        if (personFilterMode === "activity") {
+          return matchesActorActivity(
+            c,
+            selectedPersonActorId,
+            selectedPersonActorName,
+            activityEntries
+          );
+        }
+        return Boolean(
+          c.assignees?.some((a) => a.id === selectedPersonActorId)
+        );
+      }
+      return true;
+    });
+  }, [
+    state.contentItems,
+    platformFilter,
+    selectedPersonActorId,
+    selectedPersonActorName,
+    personFilterMode,
+    activityEntries,
+  ]);
 
   const stats = useMemo(() => {
     const total = visibleContentItems.length;
@@ -737,38 +845,152 @@ export function ContentModule() {
         </div>
       </section>
 
-      {/* Platform Filter Bar with Official SVG Brand Logos */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setPlatformFilter("all")}
-          className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
-            platformFilter === "all"
-              ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-              : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          Todas as redes
-        </button>
+      {/* Platform Filter Bar + Collaborative Person Filter Bar */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPlatformFilter("all")}
+            className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+              platformFilter === "all"
+                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
+                : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            Todas as redes
+          </button>
 
-        {PLATFORMS.map((p) => {
-          const active = platformFilter === p;
-          return (
+          {PLATFORMS.map((p) => {
+            const active = platformFilter === p;
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPlatformFilter(p)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
+                    : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <SocialPlatformIcon platform={p} className="h-3.5 w-3.5 shrink-0" />
+                <span>{SOCIAL_PLATFORM_META[p].shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collaborative Person Filter Bar (ONLY when isCollaborativeSpace) */}
+        {isCollaborativeSpace && contentParticipants.length > 0 && (
+          <div
+            aria-label="Filtrar peças de conteúdo por colaborador"
+            className="flex flex-wrap items-center gap-1.5"
+          >
             <button
-              key={p}
               type="button"
-              onClick={() => setPlatformFilter(p)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
-                active
-                  ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                  : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              onClick={() => {
+                setAssigneeFilter("all");
+                setPersonFilterMode("assigned");
+              }}
+              aria-pressed={resolvedAssigneeFilter === "all"}
+              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                resolvedAssigneeFilter === "all"
+                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              <SocialPlatformIcon platform={p} className="h-3.5 w-3.5 shrink-0" />
-              <span>{SOCIAL_PLATFORM_META[p].shortLabel}</span>
+              Todos
             </button>
-          );
-        })}
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = resolvedAssigneeFilter === "mine" ? "all" : "mine";
+                setAssigneeFilter(next);
+                if (next === "all") setPersonFilterMode("assigned");
+              }}
+              aria-pressed={resolvedAssigneeFilter === "mine"}
+              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                resolvedAssigneeFilter === "mine"
+                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              Meus
+            </button>
+
+            {contentParticipants
+              .filter((participant) => participant.id !== currentUserId)
+              .map((participant) => {
+                const active = resolvedAssigneeFilter === participant.id;
+                return (
+                  <button
+                    key={participant.id}
+                    type="button"
+                    onClick={() => {
+                      const next = active ? "all" : participant.id;
+                      setAssigneeFilter(next);
+                      if (next === "all") setPersonFilterMode("assigned");
+                    }}
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
+                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
+                        active
+                          ? "bg-[#B8FF00] text-[#09090B]"
+                          : "bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] text-[var(--accent-purple-text)]"
+                      }`}
+                    >
+                      {participant.initials ||
+                        getAssigneeInitials(participant.name)}
+                    </span>
+                    <span>{getAssigneeFirstName(participant.name)}</span>
+                  </button>
+                );
+              })}
+
+            {resolvedAssigneeFilter !== "all" && (
+              <div
+                role="group"
+                aria-label="Modo de filtro por colaborador"
+                className="inline-flex items-center rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.10] p-0.5 ml-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={personFilterMode === "assigned"}
+                  onClick={() => setPersonFilterMode("assigned")}
+                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                    personFilterMode === "assigned"
+                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Responsável
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={personFilterMode === "activity"}
+                  onClick={() => setPersonFilterMode("activity")}
+                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                    personFilterMode === "activity"
+                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {resolvedAssigneeFilter === "mine"
+                    ? "Feito por mim"
+                    : "Feito por ela"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <AnimatePresence mode="wait">
@@ -894,10 +1116,13 @@ export function ContentModule() {
 
                               <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                                 <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
-                                  <SocialPlatformBadge
-                                    platform={item.platform}
-                                    compact
-                                  />
+                                  {getContentPlatforms(item).map((p) => (
+                                    <SocialPlatformBadge
+                                      key={p}
+                                      platform={p}
+                                      compact
+                                    />
+                                  ))}
                                   <span
                                     className={`inline-flex items-center max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold ${fmt.badgeClass}`}
                                   >
@@ -1031,7 +1256,16 @@ export function ContentModule() {
 
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <SocialPlatformBadge platform={item.platform} />
+                              {(() => {
+                                const itemPlatforms = getContentPlatforms(item);
+                                return itemPlatforms.map((p) => (
+                                  <SocialPlatformBadge
+                                    key={p}
+                                    platform={p}
+                                    compact={itemPlatforms.length > 1}
+                                  />
+                                ));
+                              })()}
                               <span
                                 className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${fmt.badgeClass}`}
                               >

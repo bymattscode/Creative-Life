@@ -434,17 +434,36 @@ function canonicalizeAssignees(
 }
 
 function taskSemanticSignature(task: TaskItem): string {
-  const rest = { ...task };
-  delete rest.updatedByName;
-  delete rest.updatedAt;
-  delete rest.googleEventId;
+  const {
+    createdById: _cb,
+    updatedById: _ub,
+    completedById: _comp,
+    updatedByName: _un,
+    updatedAt: _ua,
+    googleEventId: _ge,
+    ...rest
+  } = task;
+  void _cb;
+  void _ub;
+  void _comp;
+  void _un;
+  void _ua;
+  void _ge;
   return JSON.stringify(rest);
 }
 
 function contentSemanticSignature(item: ContentItem): string {
-  const rest = { ...item };
-  delete rest.updatedByName;
-  delete rest.updatedAt;
+  const {
+    createdById: _cb,
+    updatedById: _ub,
+    updatedByName: _un,
+    updatedAt: _ua,
+    ...rest
+  } = item;
+  void _cb;
+  void _ub;
+  void _un;
+  void _ua;
   return JSON.stringify(rest);
 }
 
@@ -512,14 +531,44 @@ export function mergeAllowedWorkspaceState(
         }
 
         if (editorActor) {
-          const changed =
-            !prevTask ||
-            taskSemanticSignature(prevTask) !== taskSemanticSignature(nextTask);
-          if (changed) {
+          if (!prevTask) {
+            nextTask.createdById = editorActor.id;
+            nextTask.updatedById = editorActor.id;
             nextTask.updatedByName = editorActor.name;
+            const startedCompleted =
+              nextTask.completed ||
+              (nextTask.completedDates?.length ?? 0) > 0;
+            nextTask.completedById = startedCompleted
+              ? editorActor.id
+              : undefined;
           } else {
-            nextTask.updatedByName = prevTask.updatedByName;
-            nextTask.updatedAt = prevTask.updatedAt;
+            const changed =
+              taskSemanticSignature(prevTask) !==
+              taskSemanticSignature(nextTask);
+            if (changed) {
+              nextTask.createdById = prevTask.createdById;
+              nextTask.updatedById = editorActor.id;
+              nextTask.updatedByName = editorActor.name;
+
+              const markedDone =
+                (!prevTask.completed && nextTask.completed) ||
+                (nextTask.completedDates?.length ?? 0) >
+                  (prevTask.completedDates?.length ?? 0);
+              const unmarkedDone = prevTask.completed && !nextTask.completed;
+              if (markedDone) {
+                nextTask.completedById = editorActor.id;
+              } else if (unmarkedDone) {
+                nextTask.completedById = undefined;
+              } else {
+                nextTask.completedById = prevTask.completedById;
+              }
+            } else {
+              nextTask.createdById = prevTask.createdById;
+              nextTask.updatedById = prevTask.updatedById;
+              nextTask.completedById = prevTask.completedById;
+              nextTask.updatedByName = prevTask.updatedByName;
+              nextTask.updatedAt = prevTask.updatedAt;
+            }
           }
         }
 
@@ -551,15 +600,24 @@ export function mergeAllowedWorkspaceState(
         };
 
         if (editorActor) {
-          const changed =
-            !prevItem ||
-            contentSemanticSignature(prevItem) !==
-              contentSemanticSignature(nextItem);
-          if (changed) {
+          if (!prevItem) {
+            nextItem.createdById = editorActor.id;
+            nextItem.updatedById = editorActor.id;
             nextItem.updatedByName = editorActor.name;
           } else {
-            nextItem.updatedByName = prevItem.updatedByName;
-            nextItem.updatedAt = prevItem.updatedAt;
+            const changed =
+              contentSemanticSignature(prevItem) !==
+              contentSemanticSignature(nextItem);
+            if (changed) {
+              nextItem.createdById = prevItem.createdById;
+              nextItem.updatedById = editorActor.id;
+              nextItem.updatedByName = editorActor.name;
+            } else {
+              nextItem.createdById = prevItem.createdById;
+              nextItem.updatedById = prevItem.updatedById;
+              nextItem.updatedByName = prevItem.updatedByName;
+              nextItem.updatedAt = prevItem.updatedAt;
+            }
           }
         }
 

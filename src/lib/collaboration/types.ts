@@ -149,3 +149,57 @@ export function isValidShareableModule(
 export function isValidShareRole(value: unknown): value is ShareRole {
   return value === "viewer" || value === "editor";
 }
+
+export interface ActorActivityMatchTarget {
+  id: string;
+  title: string;
+  createdById?: string;
+  updatedById?: string;
+  completedById?: string;
+  updatedByName?: string;
+  activityHistory?: Array<{ actorId: string }>;
+}
+
+export function matchesActorActivity(
+  item: ActorActivityMatchTarget,
+  actorId: string,
+  actorName?: string | null,
+  activityEntries?: ActivityLogEntry[]
+): boolean {
+  if (!actorId) return false;
+
+  if (
+    item.createdById === actorId ||
+    item.updatedById === actorId ||
+    item.completedById === actorId
+  ) {
+    return true;
+  }
+
+  if (item.activityHistory?.some((entry) => entry.actorId === actorId)) {
+    return true;
+  }
+
+  if (
+    activityEntries?.some(
+      (entry) =>
+        entry.actorId === actorId &&
+        ((Boolean(entry.entityId) && entry.entityId === item.id) ||
+          (Boolean(entry.entityTitle) && entry.entityTitle === item.title))
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    actorName &&
+    !item.createdById &&
+    !item.updatedById &&
+    !item.completedById &&
+    item.updatedByName?.trim().toLowerCase() === actorName.trim().toLowerCase()
+  ) {
+    return true;
+  }
+
+  return false;
+}
