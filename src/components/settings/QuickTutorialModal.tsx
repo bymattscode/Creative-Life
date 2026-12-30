@@ -226,6 +226,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
   const [stepIndex, setStepIndex] = useState(0);
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const prefersReducedMotion = useReducedMotion();
 
   const totalSteps = SLIDES.length;
@@ -233,9 +234,18 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
   const isLast = stepIndex === totalSteps - 1;
 
   useEffect(() => {
-    const previousActiveElement =
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const container = dialogRef.current;
+    const activeBeforeFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
+        : null;
+    const previousActiveElement =
+      activeBeforeFocus && !container?.contains(activeBeforeFocus)
+        ? activeBeforeFocus
         : null;
     const releaseScrollLock = acquireBodyScrollLock();
 
@@ -243,7 +253,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -260,16 +270,16 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
       }
 
       if (e.key === "Tab") {
-        const container = dialogRef.current;
-        if (!container) return;
+        const currentContainer = dialogRef.current;
+        if (!currentContainer) return;
 
         const focusables = Array.from(
-          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+          currentContainer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
         ).filter((el) => el.getClientRects().length > 0);
 
         if (focusables.length === 0) {
           e.preventDefault();
-          container.focus();
+          currentContainer.focus();
           return;
         }
 
@@ -281,13 +291,17 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
           if (
             !active ||
             active === first ||
-            active === container ||
-            !container.contains(active)
+            active === currentContainer ||
+            !currentContainer.contains(active)
           ) {
             e.preventDefault();
             last.focus();
           }
-        } else if (!active || active === last || !container.contains(active)) {
+        } else if (
+          !active ||
+          active === last ||
+          !currentContainer.contains(active)
+        ) {
           e.preventDefault();
           first.focus();
         }
@@ -295,7 +309,9 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
-    dialogRef.current?.focus();
+    if (container && !container.contains(document.activeElement)) {
+      container.focus();
+    }
 
     return () => {
       releaseScrollLock();
@@ -304,7 +320,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
         previousActiveElement.focus();
       }
     };
-  }, [onClose, totalSteps]);
+  }, [totalSteps]);
 
   return (
     <div

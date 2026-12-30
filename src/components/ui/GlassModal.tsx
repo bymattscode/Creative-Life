@@ -20,6 +20,15 @@ interface GlassModalProps {
 
 const emptySubscribe = () => () => {};
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
 export function GlassModal({
   open,
   onClose,
@@ -33,6 +42,9 @@ export function GlassModal({
 }: GlassModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const dismissibleRef = useRef(dismissible);
+  const wasOpenRef = useRef(false);
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -40,40 +52,52 @@ export function GlassModal({
   );
 
   useEffect(() => {
-    if (!open) return;
+    onCloseRef.current = onClose;
+    dismissibleRef.current = dismissible;
+  }, [onClose, dismissible]);
+
+  useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+
+    const justOpened = !wasOpenRef.current;
+    wasOpenRef.current = true;
+
+    const container = dialogRef.current;
+    const activeBeforeFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const previousActiveElement =
+      activeBeforeFocus && !container?.contains(activeBeforeFocus)
+        ? activeBeforeFocus
+        : null;
 
     const releaseScrollLock = acquireBodyScrollLock();
-
-    const FOCUSABLE_SELECTOR = [
-      'a[href]',
-      'button:not([disabled])',
-      'input:not([disabled]):not([type="hidden"])',
-      'select:not([disabled])',
-      'textarea:not([disabled])',
-      '[tabindex]:not([tabindex="-1"])',
-    ].join(", ");
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (dismissible) {
-          onClose();
+        if (dismissibleRef.current) {
+          onCloseRef.current();
         }
         return;
       }
 
       if (e.key === "Tab") {
-        const container = dialogRef.current;
-        if (!container) return;
+        const currentContainer = dialogRef.current;
+        if (!currentContainer) return;
 
         const focusables = Array.from(
-          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+          currentContainer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
         ).filter((el) => el.getClientRects().length > 0);
 
         if (focusables.length === 0) {
           e.preventDefault();
-          container.focus();
+          currentContainer.focus();
           return;
         }
 
@@ -82,11 +106,20 @@ export function GlassModal({
         const active = document.activeElement as HTMLElement | null;
 
         if (e.shiftKey) {
-          if (!active || active === first || !container.contains(active)) {
+          if (
+            !active ||
+            active === first ||
+            active === currentContainer ||
+            !currentContainer.contains(active)
+          ) {
             e.preventDefault();
             last.focus();
           }
-        } else if (!active || active === last || !container.contains(active)) {
+        } else if (
+          !active ||
+          active === last ||
+          !currentContainer.contains(active)
+        ) {
           e.preventDefault();
           first.focus();
         }
@@ -94,13 +127,24 @@ export function GlassModal({
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
-    dialogRef.current?.focus();
+
+    if (
+      justOpened &&
+      container &&
+      !container.contains(document.activeElement)
+    ) {
+      container.focus();
+    }
 
     return () => {
+      wasOpenRef.current = false;
       releaseScrollLock();
       document.removeEventListener("keydown", handleKeyDown, true);
+      if (previousActiveElement && previousActiveElement.isConnected) {
+        previousActiveElement.focus();
+      }
     };
-  }, [open, onClose, dismissible]);
+  }, [open]);
 
   if (!isClient) {
     return null;
