@@ -812,7 +812,7 @@ export function ReadingModule() {
             </div>
           )}
 
-          <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
+          <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="calc-pace"
@@ -840,7 +840,7 @@ export function ReadingModule() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
+          <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="calc-target-date"
@@ -880,14 +880,14 @@ export function ReadingModule() {
             <button
               type="button"
               onClick={() => setBookModalOpen(false)}
-              className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               form="book-editor-form"
-              className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
+              className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
             >
               {editingBook ? "Salvar livro" : "Adicionar livro"}
             </button>

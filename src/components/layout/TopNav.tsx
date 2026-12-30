@@ -345,7 +345,7 @@ export function TopNav() {
                       exit={{ opacity: 0, y: 6, scale: 0.96 }}
                       transition={{ duration: 0.16 }}
                       role="menu"
-                      className="absolute left-0 top-full mt-3 z-50 w-64 rounded-2xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] p-2 shadow-2xl space-y-1"
+                      className="absolute left-0 top-full mt-3 z-50 w-64 rounded-2xl app-modal-surface p-2 space-y-1"
                     >
                       <p className="px-2.5 pt-1 pb-1 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                         Alternar espaço
@@ -664,7 +664,7 @@ export function TopNav() {
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.16 }}
                     role="menu"
-                    className="absolute right-0 top-full mt-3 z-50 w-64 rounded-2xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] p-2 shadow-2xl"
+                    className="absolute right-0 top-full mt-3 z-50 w-64 rounded-2xl app-modal-surface p-2"
                   >
                     {isSandbox ? (
                       <div className="p-2 space-y-3 text-left">
@@ -689,7 +689,7 @@ export function TopNav() {
                             closeMenu();
                             onRequestSignUp?.();
                           }}
-                          className="w-full rounded-xl bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
+                          className="w-full rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-2 font-display text-xs font-semibold text-[#09090B] shadow-none transition-colors cursor-pointer"
                         >
                           Criar conta para salvar
                         </button>
@@ -850,7 +850,7 @@ export function TopNav() {
                                 <button
                                   type="button"
                                   onClick={() => setConfirmReset(false)}
-                                  className="flex-1 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                                  className="flex-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
                                 >
                                   Cancelar
                                 </button>
@@ -897,7 +897,7 @@ export function TopNav() {
           maxWidthClass="max-w-md"
         >
           <div className="space-y-3">
-            <div className="flex items-start gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5">
+            <div className="flex items-start gap-3 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] text-[var(--accent-purple-text)]">
                 <Share className="h-4 w-4" />
               </span>
@@ -909,7 +909,7 @@ export function TopNav() {
               </div>
             </div>
 
-            <div className="flex items-start gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-3.5">
+            <div className="flex items-start gap-3 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
                 <PlusSquare className="h-4 w-4" />
               </span>
@@ -928,7 +928,7 @@ export function TopNav() {
               <button
                 type="button"
                 onClick={() => setIosInstallOpen(false)}
-                className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
+                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-semibold text-[#09090B] shadow-none transition-colors cursor-pointer"
               >
                 Entendi
               </button>

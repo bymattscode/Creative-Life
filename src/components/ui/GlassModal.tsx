@@ -121,7 +121,7 @@ export function GlassModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={dismissible ? onClose : undefined}
-            className="fixed inset-0 bg-slate-950/55 dark:bg-black/75 backdrop-blur-md"
+            className="fixed inset-0 app-modal-backdrop"
           />
 
           <motion.div
@@ -131,9 +131,9 @@ export function GlassModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
-            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.10] shadow-2xl outline-none`}
+            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl app-modal-surface outline-none`}
           >
-            <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
+            <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-black/[0.07] dark:border-white/[0.08]">
               <div className="min-w-0">
                 <h2
                   id={titleId}
@@ -152,7 +152,7 @@ export function GlassModal({
                   type="button"
                   onClick={onClose}
                   aria-label="Fechar janela"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -166,7 +166,7 @@ export function GlassModal({
             </div>
 
             {footer && (
-              <div className="shrink-0 border-t border-black/[0.06] dark:border-white/[0.06] bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl px-5 sm:px-6 py-3.5">
+              <div className="shrink-0 border-t border-black/[0.07] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.02] px-5 sm:px-6 py-3.5">
                 {footer}
               </div>
             )}

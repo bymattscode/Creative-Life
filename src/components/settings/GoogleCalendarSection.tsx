@@ -417,18 +417,18 @@ export function GoogleCalendarSection() {
       </div>
 
       {!isSupabaseEnabled || !user ? (
-        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-3.5 text-xs text-[var(--text-secondary)]">
+        <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-4 py-3.5 text-xs text-[var(--text-secondary)]">
           Entre com sua conta na nuvem para conectar e sincronizar tarefas com o Google Agenda.
         </div>
       ) : isLoading ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-4">
+        <div className="flex items-center gap-3 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-4 py-4">
           <Loader2 className="h-4 w-4 animate-spin text-[var(--text-secondary)]" />
           <span className="text-xs text-[var(--text-secondary)]">
             Verificando conexão com o Google Agenda...
           </span>
         </div>
       ) : (
-        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 space-y-4">
+        <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-4 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
               <span
@@ -491,7 +491,7 @@ export function GoogleCalendarSection() {
                 type="button"
                 disabled={isConnecting || !status.configured}
                 onClick={handleConnect}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isConnecting ? (
                   <>
@@ -542,7 +542,7 @@ export function GoogleCalendarSection() {
                     className={`h-4 w-4 rounded-full transition-transform ${
                       status.syncEnabled
                         ? "translate-x-4 bg-[#09090B]"
-                        : "translate-x-0 bg-[var(--surface-popover)]"
+                        : "translate-x-0 bg-white dark:bg-white/90"
                     }`}
                   />
                 </button>
@@ -554,7 +554,7 @@ export function GoogleCalendarSection() {
                   type="button"
                   disabled={isSyncing || isDisconnecting}
                   onClick={handleSyncNow}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] transition-colors disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`}
@@ -569,7 +569,7 @@ export function GoogleCalendarSection() {
                     type="button"
                     disabled={isSyncing || isDisconnecting}
                     onClick={() => setConfirmDisconnect(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:border-red-500/40 hover:text-red-500 dark:hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:border-red-500/40 hover:text-red-500 dark:hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Unlink className="h-3.5 w-3.5" />
                     <span>Desconectar</span>
@@ -580,7 +580,7 @@ export function GoogleCalendarSection() {
                       type="button"
                       disabled={isDisconnecting}
                       onClick={handleDisconnect}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-red-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-600 transition-colors cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 transition-colors cursor-pointer disabled:opacity-60"
                     >
                       {isDisconnecting ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -591,7 +591,7 @@ export function GoogleCalendarSection() {
                       type="button"
                       disabled={isDisconnecting}
                       onClick={() => setConfirmDisconnect(false)}
-                      className="rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                      className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       Cancelar
                     </button>

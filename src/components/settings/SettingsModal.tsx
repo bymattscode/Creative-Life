@@ -344,7 +344,7 @@ function SettingsModalContent() {
           <button
             type="submit"
             disabled={isSavingProfile}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-60"
           >
             {isSavingProfile ? (
               <>
@@ -381,7 +381,7 @@ function SettingsModalContent() {
               setIsSettingsOpen(false);
               openNotificationsModal({ autoPrompt: false });
             }}
-            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] px-4 py-3.5 text-left transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between gap-3 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] px-4 py-3.5 text-left transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-3 min-w-0">
               <span
@@ -485,7 +485,7 @@ function SettingsModalContent() {
                     className={`h-4 w-4 rounded-full transition-transform ${
                       enabled
                         ? "translate-x-4 bg-[#09090B]"
-                        : "translate-x-0 bg-[var(--surface-popover)]"
+                        : "translate-x-0 bg-white dark:bg-white/90"
                     }`}
                   />
                 </span>
@@ -514,10 +514,10 @@ function SettingsModalContent() {
             return (
               <div
                 key={habit.id}
-                className={`flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 ${
+                className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 ${
                   habit.hidden
-                    ? "border-dashed border-[var(--border-glass)] bg-transparent opacity-70"
-                    : "border-[var(--border-glass)] bg-[var(--surface-subtle)]"
+                    ? "border-dashed border-black/[0.08] dark:border-white/[0.08] bg-transparent opacity-70"
+                    : "border-black/[0.08] dark:border-white/[0.08] bg-black/[0.025] dark:bg-white/[0.03]"
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -650,7 +650,7 @@ function SettingsModalContent() {
           )}
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-lime-border)] cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
             <span>Adicionar</span>
@@ -677,9 +677,9 @@ function SettingsModalContent() {
                 setIsSettingsOpen(false);
                 setIsTutorialOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1.5 font-display text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent-lime-border)] hover:text-[var(--accent-lime-text)] transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer shrink-0"
             >
-              <Compass className="h-3.5 w-3.5" />
+              <Compass className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
               <span>Ver tutorial rápido</span>
             </button>
           )}
@@ -697,7 +697,7 @@ function SettingsModalContent() {
           <button
             type="button"
             onClick={handleExportBackup}
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <Download className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
             <span>Exportar backup (JSON)</span>
@@ -708,7 +708,7 @@ function SettingsModalContent() {
               type="button"
               disabled={isImportingBackup}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
             >
               <Upload className="h-3.5 w-3.5 text-[var(--accent-purple-text)]" />
               <span>Importar backup (JSON)</span>
@@ -719,13 +719,13 @@ function SettingsModalContent() {
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 transition-colors cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Resetar conta</span>
             </button>
           ) : (
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-1.5">
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-2xl border border-red-500/40 bg-red-500/15 px-3 py-1.5">
               <span className="text-xs text-[var(--text-primary)]">
                 Confirmar reset total?
               </span>
@@ -734,14 +734,14 @@ function SettingsModalContent() {
                 onClick={async () => {
                   await resetAccount();
                 }}
-                className="rounded-lg bg-red-600 hover:bg-red-500 px-2.5 py-1 text-xs font-bold text-white cursor-pointer"
+                className="rounded-full bg-red-600 hover:bg-red-500 px-3 py-1 text-xs font-bold text-white transition-colors cursor-pointer"
               >
                 Apagar tudo
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 cursor-pointer"
+                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
@@ -764,7 +764,7 @@ function SettingsModalContent() {
                 type="button"
                 disabled={isImportingBackup}
                 onClick={() => void handleConfirmImport()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-1.5 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-1.5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-60"
               >
                 {isImportingBackup ? (
                   <>
@@ -779,7 +779,7 @@ function SettingsModalContent() {
                 type="button"
                 disabled={isImportingBackup}
                 onClick={() => setPendingImport(null)}
-                className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] cursor-pointer disabled:opacity-50"
+                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>

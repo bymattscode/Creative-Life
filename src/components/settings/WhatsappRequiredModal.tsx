@@ -73,7 +73,7 @@ export function WhatsappRequiredModal({ open }: WhatsappRequiredModalProps) {
             type="button"
             disabled={isBusy}
             onClick={() => void handleSignOut()}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-display text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 font-display text-xs font-medium text-[var(--text-primary)] hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>{isSigningOut ? "Saindo..." : "Sair da conta"}</span>
@@ -83,7 +83,7 @@ export function WhatsappRequiredModal({ open }: WhatsappRequiredModalProps) {
             type="submit"
             form={WHATSAPP_FORM_ID}
             disabled={isBusy || !isValid}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isSaving ? (
               <>

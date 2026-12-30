@@ -636,10 +636,10 @@ function CreativeLifeShell() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-6 right-4 sm:right-6 z-50 flex max-w-sm items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-xl ${
+            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-6 right-4 sm:right-6 z-50 flex max-w-sm items-center gap-3 rounded-2xl app-modal-surface px-4 py-3 text-[var(--text-primary)] ${
               gcalToast.type === "connected"
-                ? "border-[var(--accent-lime-border)] bg-white/92 dark:bg-[#0B0B10]/92 text-[var(--text-primary)]"
-                : "border-red-500/35 bg-white/92 dark:bg-[#0B0B10]/92 text-[var(--text-primary)]"
+                ? "!border-[var(--accent-lime-border)]"
+                : "!border-red-500/35"
             }`}
           >
             <span
@@ -664,7 +664,7 @@ function CreativeLifeShell() {
               type="button"
               onClick={() => setGcalToast(null)}
               aria-label="Fechar aviso do Google Agenda"
-              className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>

@@ -32,7 +32,7 @@ function CookiePreferencesModalContent({
 
       <div className="space-y-3">
         {/* Strictly Essential (Locked On) */}
-        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 flex items-start justify-between gap-4">
+        <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-4 flex items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
@@ -56,7 +56,7 @@ function CookiePreferencesModalContent({
         </div>
 
         {/* Optional Analytics (Smooth Interactive Toggle Switch) */}
-        <div className="rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-subtle)] p-4 flex items-start justify-between gap-4">
+        <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-4 flex items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-display text-sm font-semibold text-[var(--text-primary)]">
@@ -121,14 +121,14 @@ function CookiePreferencesModalContent({
           <button
             type="button"
             onClick={acceptEssentialOnly}
-            className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+            className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
           >
             Apenas essenciais
           </button>
           <button
             type="button"
             onClick={() => saveCustomConsent(analyticsEnabled)}
-            className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+            className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-semibold text-[#09090B] shadow-none transition-colors cursor-pointer whitespace-nowrap"
           >
             Salvar preferências
           </button>
@@ -163,7 +163,7 @@ export function CookieConsentBanner() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-[420px] z-[55] rounded-2xl border border-black/[0.1] dark:border-white/10 bg-white/95 dark:bg-[#0B0B10]/95 backdrop-blur-2xl p-4 shadow-2xl"
+            className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-[420px] z-[55] rounded-2xl app-modal-surface p-4"
           >
             <div className="flex items-start gap-2.5">
               <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
@@ -197,21 +197,21 @@ export function CookieConsentBanner() {
               <button
                 type="button"
                 onClick={acceptAll}
-                className="flex-1 sm:flex-none rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-1.5 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 sm:flex-none rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-1.5 font-display text-xs font-semibold text-[#09090B] shadow-none transition-colors cursor-pointer whitespace-nowrap"
               >
                 Aceitar todos
               </button>
               <button
                 type="button"
                 onClick={acceptEssentialOnly}
-                className="flex-1 sm:flex-none rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 sm:flex-none rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
               >
                 Apenas essenciais
               </button>
               <button
                 type="button"
                 onClick={openPreferences}
-                className="rounded-full px-2.5 py-1.5 font-display text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
+                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 font-display text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
               >
                 Personalizar
               </button>

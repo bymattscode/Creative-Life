@@ -320,7 +320,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18 }}
         onClick={onClose}
-        className="fixed inset-0 bg-slate-950/55 dark:bg-black/75 backdrop-blur-md"
+        className="fixed inset-0 app-modal-backdrop"
       />
 
       {/* Compact 2-Zone Frosted Glass Modal unified with GlassModal */}
@@ -339,14 +339,14 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
             : { opacity: 0, y: 12, scale: 0.98 }
         }
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-[480px] rounded-3xl bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.10] shadow-2xl overflow-hidden outline-none"
+        className="relative z-10 w-full max-w-[480px] app-modal-surface rounded-3xl overflow-hidden outline-none"
       >
         {/* Floating Discreet Close Button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Fechar tutorial"
-          className="absolute top-3.5 right-3.5 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] backdrop-blur-md text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+          className="absolute top-3.5 right-3.5 z-20 flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
@@ -457,7 +457,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
                   onClick={() =>
                     setStepIndex((prev) => Math.max(0, prev - 1))
                   }
-                  className="rounded-full px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
                 >
                   Voltar
                 </button>
@@ -467,7 +467,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
+                  className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
                 >
                   Começar
                 </button>
@@ -477,7 +477,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
                   onClick={() =>
                     setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1))
                   }
-                  className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
+                  className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
                 >
                   Próximo
                 </button>
