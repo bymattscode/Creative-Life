@@ -456,10 +456,10 @@ export function TopNav() {
                   type="button"
                   onClick={() => setActiveModule(id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`relative flex items-center gap-1 ${
+                  className={`relative h-8 flex items-center gap-1 ${
                     isCollabHeader
-                      ? "px-2 xl:px-2.5 py-1.5 text-xs"
-                      : "xl:gap-1.5 px-2.5 xl:px-3 py-1.5 text-xs xl:text-[13px]"
+                      ? "px-2 xl:px-2.5 text-xs"
+                      : "xl:gap-1.5 px-2.5 xl:px-3 text-xs xl:text-[13px]"
                   } rounded-full font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? "text-[#09090B]"
@@ -549,7 +549,7 @@ export function TopNav() {
             {!isSandbox && isViewingSharedWorkspace && isReadOnly && (
               <span
                 title="Você está visualizando este espaço em Modo Leitura"
-                className="hidden xl:inline-flex items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-display font-semibold text-[var(--text-secondary)]"
+                className="hidden xl:inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-display font-semibold text-[var(--text-secondary)]"
               >
                 <Eye className="h-3 w-3 text-[var(--accent-lime-text)]" />
                 <span>Leitura</span>
@@ -559,7 +559,7 @@ export function TopNav() {
             {/* Recent Activity Popover (ONLY when hasCollaborators) */}
             {!isSandbox && hasCollaborators && <RecentActivityPopover />}
 
-            {/* Share Workspace Button (discreet frosted glass pill, available for signed-in owner) */}
+            {/* Share Workspace Button (matches 0 dias translucent pill height & finish) */}
             {showShareButton && (
               <button
                 type="button"
@@ -568,18 +568,18 @@ export function TopNav() {
                 title="Compartilhar espaço"
                 className={`relative ${
                   isCollabHeader ? "hidden sm:flex" : "flex"
-                } h-9 items-center justify-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] ${
-                  isCollabHeader ? "px-2.5" : "px-2.5 xl:px-3"
-                } text-xs font-display font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer`}
+                } h-8 items-center justify-center gap-1.5 rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] hover:border-[var(--accent-purple)] ${
+                  isCollabHeader ? "px-2.5" : "px-2.5 sm:px-3"
+                } text-xs font-display font-semibold text-[var(--text-primary)] transition-colors cursor-pointer`}
               >
-                <Users className="h-3.5 w-3.5 shrink-0" />
+                <Users className="h-3.5 w-3.5 text-[var(--accent-lime-text)] shrink-0" />
                 <span className={isCollabHeader ? "hidden" : "hidden xl:inline"}>
                   Compartilhar
                 </span>
                 {pendingInvitesForMe.length > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--accent-lime-fill)]"
+                    className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--accent-lime-fill)]"
                   />
                 )}
               </button>
@@ -590,7 +590,7 @@ export function TopNav() {
                 type="button"
                 onClick={() => setActiveModule("habits")}
                 title="Sequência atual de consistência"
-                className="flex items-center gap-1.5 rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-purple)] cursor-pointer"
+                className="flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] px-2.5 sm:px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-purple)] cursor-pointer"
               >
                 <Flame className="h-3.5 w-3.5 text-[var(--accent-lime-text)] shrink-0" />
                 <span className="tabular-nums font-display font-bold">
@@ -616,7 +616,7 @@ export function TopNav() {
                     ? "Mudar para modo claro"
                     : "Mudar para modo escuro"
                 }
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 {theme === "dark" ? (
                   <Sun className="h-4 w-4" />

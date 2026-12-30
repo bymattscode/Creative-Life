@@ -107,7 +107,7 @@ export function RecentActivityPopover() {
         aria-haspopup="dialog"
         aria-label="Atividade recente"
         title="Atividade recente"
-        className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+        className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
       >
         <History className="h-4 w-4" />
       </button>

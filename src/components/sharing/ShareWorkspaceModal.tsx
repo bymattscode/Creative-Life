@@ -336,6 +336,7 @@ export function ShareWorkspaceModal() {
       title="Compartilhar espaço"
       description="Escolha exatamente quais áreas liberar e defina o nível de acesso."
       maxWidthClass="max-w-xl"
+      bodyClassName="pb-7"
     >
       <div className="space-y-5">
         {/* Pending invites received by the current user */}

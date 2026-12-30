@@ -76,12 +76,13 @@ const DEFAULT_CHECKLIST_PRESET: ContentChecklistItem[] = [
 ];
 
 function ContentEditorContent({
+  formId,
   editingItem,
   todayKey,
   onClose,
   onSave,
-  onDelete,
 }: {
+  formId: string;
   editingItem: ContentItem | null;
   todayKey: string;
   onClose: () => void;
@@ -89,7 +90,6 @@ function ContentEditorContent({
     payload: Omit<ContentItem, "id" | "createdAt">,
     editingId?: string
   ) => void;
-  onDelete: (id: string) => void;
 }) {
   const [title, setTitle] = useState(editingItem?.title ?? "");
   const [platform, setPlatform] = useState<SocialPlatform>(
@@ -152,7 +152,7 @@ function ContentEditorContent({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label
           htmlFor="content-title"
@@ -385,40 +385,6 @@ function ContentEditorContent({
             className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-hover)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
           >
             Adicionar
-          </button>
-        </div>
-      </div>
-
-      <div className="pt-3 border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
-        {editingItem ? (
-          <button
-            type="button"
-            onClick={() => {
-              onDelete(editingItem.id);
-              onClose();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Excluir</span>
-          </button>
-        ) : (
-          <span />
-        )}
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-          >
-            {editingItem ? "Salvar alterações" : "Criar conteúdo"}
           </button>
         </div>
       </div>
@@ -1042,15 +1008,51 @@ export function ContentModule() {
         title={editingItem ? "Editar peça de conteúdo" : "Novo conteúdo"}
         description="Escolha a rede social, formato, gancho, roteiro e checklist de produção."
         maxWidthClass="max-w-2xl"
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            {editingItem ? (
+              <button
+                type="button"
+                onClick={() => {
+                  deleteContentItem(editingItem.id);
+                  setModalOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Excluir</span>
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="content-editor-form"
+                className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+              >
+                {editingItem ? "Salvar alterações" : "Criar conteúdo"}
+              </button>
+            </div>
+          </div>
+        }
       >
         {modalOpen && (
           <ContentEditorContent
             key={editingItem?.id ?? "new-content"}
+            formId="content-editor-form"
             editingItem={editingItem}
             todayKey={todayKey}
             onClose={() => setModalOpen(false)}
             onSave={handleSave}
-            onDelete={deleteContentItem}
           />
         )}
       </GlassModal>

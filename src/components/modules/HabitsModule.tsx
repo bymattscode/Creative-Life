@@ -111,10 +111,12 @@ function formatQuantitativeValue(habit: HabitDefinition, value: number): string 
 }
 
 function HabitFormContent({
+  formId,
   editingHabit,
   onClose,
   onSave,
 }: {
+  formId: string;
   editingHabit: HabitDefinition | null;
   onClose: () => void;
   onSave: (
@@ -151,7 +153,7 @@ function HabitFormContent({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label
           htmlFor="habit-form-name"
@@ -260,22 +262,6 @@ function HabitFormContent({
             );
           })}
         </div>
-      </div>
-
-      <div className="pt-2 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-        >
-          {editingHabit ? "Salvar hábito" : "Criar hábito"}
-        </button>
       </div>
     </form>
   );
@@ -1297,10 +1283,29 @@ export function HabitsModule() {
         title={editingHabit ? "Editar hábito" : "Criar novo hábito"}
         description="Configure nome, tipo de registro, meta diária e ícone."
         maxWidthClass="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setHabitModalOpen(false)}
+              className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="habit-editor-form"
+              className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+            >
+              {editingHabit ? "Salvar hábito" : "Criar hábito"}
+            </button>
+          </div>
+        }
       >
         {habitModalOpen && (
           <HabitFormContent
             key={editingHabit?.id ?? "new-habit"}
+            formId="habit-editor-form"
             editingHabit={editingHabit}
             onClose={() => setHabitModalOpen(false)}
             onSave={handleSaveHabit}

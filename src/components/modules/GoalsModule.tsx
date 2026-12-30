@@ -709,7 +709,7 @@ function CategoryManagerContent({
   };
 
   return (
-    <div className="space-y-5 overflow-x-hidden">
+    <div className="space-y-5 pb-2 overflow-x-hidden">
       {/* Editable list of ALL categories (matching Gerenciar etiquetas in WeekModule) */}
       <div className="space-y-2">
         {categories.map((cat) => (
@@ -800,7 +800,7 @@ function CategoryManagerContent({
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             <span>Criar</span>
@@ -1724,6 +1724,7 @@ export function GoalsModule() {
         title="Gerenciar categorias"
         description="Crie, renomeie, troque cores ou exclua áreas da sua aba de Metas."
         maxWidthClass="max-w-lg"
+        bodyClassName="pb-8"
       >
         {categoryModalOpen && (
           <CategoryManagerContent

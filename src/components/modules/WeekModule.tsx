@@ -97,23 +97,22 @@ interface TaskModalPayload {
 }
 
 function TaskTrelloModalContent({
+  formId,
   task,
   initialDateKey,
   initialCategory,
   categories,
   onClose,
   onSave,
-  onDelete,
 }: {
+  formId: string;
   task: TaskItem | null;
   initialDateKey: string;
   initialCategory: string;
   categories: TaskCategoryItem[];
   onClose: () => void;
   onSave: (payload: TaskModalPayload) => void;
-  onDelete?: () => void;
 }) {
-  const isEditing = task !== null;
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
   const [category, setCategory] = useState(task?.category ?? initialCategory);
@@ -185,7 +184,7 @@ function TaskTrelloModalContent({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-5">
       {/* Title */}
       <div>
         <label
@@ -444,41 +443,6 @@ function TaskTrelloModalContent({
           </button>
         </div>
       </div>
-
-      {/* Footer Actions */}
-      <div className="pt-3 border-t border-[var(--border-glass)] flex items-center justify-between gap-2">
-        {isEditing && onDelete ? (
-          <button
-            type="button"
-            onClick={() => {
-              onDelete();
-              onClose();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Excluir</span>
-          </button>
-        ) : (
-          <span />
-        )}
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-          >
-            {isEditing ? "Salvar alterações" : "Criar tarefa"}
-          </button>
-        </div>
-      </div>
     </form>
   );
 }
@@ -503,7 +467,7 @@ function TagsManagerContent() {
   };
 
   return (
-    <div className="space-y-5 overflow-x-hidden">
+    <div className="space-y-5 pb-2 overflow-x-hidden">
       <div className="space-y-2">
         {state.taskCategories.map((cat) => (
           <div
@@ -588,7 +552,7 @@ function TagsManagerContent() {
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             <span>Criar</span>
@@ -2023,6 +1987,44 @@ export function WeekModule() {
             : "Defina título, descrição, etiqueta, checklist interna, prazos e recorrência."
         }
         maxWidthClass="max-w-xl"
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            {taskModalState?.mode === "edit" && editingTask ? (
+              <button
+                type="button"
+                onClick={() => {
+                  deleteTask(editingTask.id);
+                  setTaskModalState(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Excluir</span>
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTaskModalState(null)}
+                className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="trello-task-form"
+                className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+              >
+                {taskModalState?.mode === "edit"
+                  ? "Salvar alterações"
+                  : "Criar tarefa"}
+              </button>
+            </div>
+          </div>
+        }
       >
         {isTaskModalOpen && taskModalState && (
           <TaskTrelloModalContent
@@ -2031,6 +2033,7 @@ export function WeekModule() {
                 ? taskModalState.taskId
                 : `create-${taskModalState.initialDateKey}`
             }
+            formId="trello-task-form"
             task={taskModalState.mode === "edit" ? editingTask : null}
             initialDateKey={
               taskModalState.mode === "create"
@@ -2047,11 +2050,6 @@ export function WeekModule() {
                 addTask(payload);
               }
             }}
-            onDelete={
-              taskModalState.mode === "edit" && editingTask
-                ? () => deleteTask(editingTask.id)
-                : undefined
-            }
           />
         )}
       </GlassModal>
@@ -2063,6 +2061,7 @@ export function WeekModule() {
         title="Gerenciar etiquetas"
         description="Crie, renomeie, troque cores ou exclua categorias da sua Agenda."
         maxWidthClass="max-w-lg"
+        bodyClassName="pb-8"
       >
         {tagsModalOpen && <TagsManagerContent />}
       </GlassModal>

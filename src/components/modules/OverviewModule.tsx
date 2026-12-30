@@ -34,6 +34,7 @@ export function OverviewModule() {
   const {
     state,
     isSandbox,
+    isReadOnly,
     currentDate,
     todayKey,
     streakStats,
@@ -71,7 +72,15 @@ export function OverviewModule() {
           const aDone = isTaskCompletedOnDate(a, todayKey);
           const bDone = isTaskCompletedOnDate(b, todayKey);
           if (aDone !== bDone) return aDone ? 1 : -1;
-          return (a.time ?? "99:99").localeCompare(b.time ?? "99:99");
+          const aHasTime = Boolean(a.time?.trim());
+          const bHasTime = Boolean(b.time?.trim());
+          if (aHasTime !== bHasTime) {
+            return aHasTime ? 1 : -1;
+          }
+          if (aHasTime && bHasTime) {
+            return (a.time ?? "").localeCompare(b.time ?? "");
+          }
+          return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
         }),
     [state.tasks, todayKey]
   );
@@ -121,6 +130,7 @@ export function OverviewModule() {
 
   const handleQuickAddTask = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     const clean = quickTaskTitle.trim();
     if (!clean) return;
     addTask({
@@ -366,28 +376,30 @@ export function OverviewModule() {
             )}
           </div>
 
-          {/* Quick 1-line add */}
-          <form onSubmit={handleQuickAddTask} className="mt-4 flex gap-2">
-            <input
-              type="text"
-              value={quickTaskTitle}
-              onChange={(e) => setQuickTaskTitle(e.target.value)}
-              placeholder="Adicionar tarefa para hoje e pressionar Enter..."
-              aria-label="Adicionar tarefa rápida para hoje"
-              className="cl-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
-            />
-            <button
-              type="submit"
-              aria-label="Adicionar tarefa"
-              className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#B8FF00] px-3.5 py-2.5 font-display text-xs font-bold text-[#09090B] hover:opacity-95 cursor-pointer shrink-0"
-            >
-              <Plus className="h-4 w-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Adicionar</span>
-            </button>
-          </form>
+          {/* Quick 1-line add (pill style aligned with +500ml / Criar tarefa) */}
+          {!isReadOnly && (
+            <form onSubmit={handleQuickAddTask} className="mt-4 flex items-center gap-2">
+              <input
+                type="text"
+                value={quickTaskTitle}
+                onChange={(e) => setQuickTaskTitle(e.target.value)}
+                placeholder="Adicionar tarefa para hoje e pressionar Enter..."
+                aria-label="Adicionar tarefa rápida para hoje"
+                className="cl-input flex-1 min-w-0 h-10 rounded-full px-4 text-sm"
+              />
+              <button
+                type="submit"
+                aria-label="Adicionar tarefa"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-4 font-display text-xs font-bold text-[#09090B] lime-glow transition-all cursor-pointer shrink-0"
+              >
+                <Plus className="h-4 w-4 stroke-[2.5]" />
+                <span className="hidden sm:inline">Adicionar</span>
+              </button>
+            </form>
+          )}
 
-          {/* Task list */}
-          <div className="mt-4 space-y-2">
+          {/* Task list (shows ALL tasks for today with clean internal scroll when long) */}
+          <div className="mt-4 space-y-2 max-h-[420px] overflow-y-auto pr-1">
             {todayTasks.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-8 text-center">
                 <p className="text-sm font-medium text-[var(--text-primary)]">
@@ -398,7 +410,7 @@ export function OverviewModule() {
                 </p>
               </div>
             ) : (
-              todayTasks.slice(0, 6).map((task) => {
+              todayTasks.map((task) => {
                 const done = isTaskCompletedOnDate(task, todayKey);
                 const catObj = categoryMap.get(task.category);
                 const dotColor = catObj
@@ -410,11 +422,14 @@ export function OverviewModule() {
                   <button
                     key={task.id}
                     type="button"
+                    disabled={isReadOnly}
                     onClick={() => toggleTask(task.id, todayKey)}
-                    className={`w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all cursor-pointer ${
+                    className={`w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all ${
+                      isReadOnly ? "cursor-default" : "cursor-pointer"
+                    } ${
                       done
                         ? "border-[var(--border-glass)] bg-transparent opacity-75"
-                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)]"
+                        : `border-[var(--border-glass)] bg-[var(--surface-subtle)] ${!isReadOnly ? "hover:border-[var(--border-strong)]" : ""}`
                     }`}
                   >
                     <span

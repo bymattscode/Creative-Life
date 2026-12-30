@@ -537,9 +537,17 @@ export function CreativeLifeProvider({
     broadcastWorkspaceUpdated,
   } = collaboration;
 
+  const activeSharedWorkspaceRef = useRef<SharedWorkspaceSummary | null>(null);
+  const authDisplayNameRef = useRef<string | null>(authDisplayName);
+
   useEffect(() => {
+    activeSharedWorkspaceRef.current = activeSharedWorkspace;
     sharedOwnerIdRef.current = activeSharedWorkspace?.ownerId ?? null;
-  }, [activeSharedWorkspace?.ownerId]);
+  }, [activeSharedWorkspace]);
+
+  useEffect(() => {
+    authDisplayNameRef.current = authDisplayName;
+  }, [authDisplayName]);
 
   useEffect(() => {
     isReadOnlyRef.current = isReadOnly;
@@ -867,7 +875,8 @@ export function CreativeLifeProvider({
         return;
       }
 
-      if (activeSharedWorkspace && isSupabaseEnabled && userId && supabase) {
+      const currentSharedWorkspace = activeSharedWorkspaceRef.current;
+      if (currentSharedWorkspace && isSupabaseEnabled && userId && supabase) {
         const now = new Date();
         try {
           const {
@@ -885,7 +894,7 @@ export function CreativeLifeProvider({
           }
 
           const res = await fetch(
-            `/api/workspace/shared/${encodeURIComponent(activeSharedWorkspace.ownerId)}`,
+            `/api/workspace/shared/${encodeURIComponent(currentSharedWorkspace.ownerId)}`,
             {
               method: "GET",
               headers: { Authorization: `Bearer ${token}` },
@@ -924,11 +933,11 @@ export function CreativeLifeProvider({
           setTodayKey(toDateKey(now));
           setState(resolvedShared);
           setActiveModuleState((prevMod) =>
-            activeSharedWorkspace.allowedModules.includes(
-              prevMod as (typeof activeSharedWorkspace.allowedModules)[number]
+            currentSharedWorkspace.allowedModules.includes(
+              prevMod as (typeof currentSharedWorkspace.allowedModules)[number]
             )
               ? prevMod
-              : (activeSharedWorkspace.allowedModules[0] ?? "week")
+              : (currentSharedWorkspace.allowedModules[0] ?? "week")
           );
           setSyncStatus("synced");
           setLastSyncedAt(payload?.updatedAt ?? null);
@@ -1021,8 +1030,8 @@ export function CreativeLifeProvider({
         }
 
         const fresh = createEmptyState(now);
-        if (authDisplayName) {
-          fresh.profile.name = authDisplayName;
+        if (authDisplayNameRef.current) {
+          fresh.profile.name = authDisplayNameRef.current;
         }
         lastPersistedSeqRef.current = userMutationSeqRef.current;
         isDirtyRef.current = false;
@@ -1039,8 +1048,8 @@ export function CreativeLifeProvider({
       // Network or server error while loading cloud: fallback to local user cache
       const cached = loadStateForKey(userCacheKey);
       const fallbackState = cached ?? createEmptyState(now);
-      if (!cached && authDisplayName) {
-        fallbackState.profile.name = authDisplayName;
+      if (!cached && authDisplayNameRef.current) {
+        fallbackState.profile.name = authDisplayNameRef.current;
       }
       lastPersistedSeqRef.current = userMutationSeqRef.current;
       isDirtyRef.current = false;
@@ -1062,8 +1071,6 @@ export function CreativeLifeProvider({
     targetHydrationKey,
     isSupabaseEnabled,
     userId,
-    authDisplayName,
-    activeSharedWorkspace,
     refreshShares,
     cancelPendingCloudSync,
   ]);
@@ -1277,10 +1284,12 @@ export function CreativeLifeProvider({
 
     const intervalId = window.setInterval(syncClock, 60_000);
     document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", syncClock);
 
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", syncClock);
     };
   }, [sandboxMode, isHydrated, isSupabaseEnabled, userId]);
 

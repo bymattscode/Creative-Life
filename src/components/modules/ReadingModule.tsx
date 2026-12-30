@@ -26,11 +26,13 @@ import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
 
 function BookFormContent({
+  formId,
   editingBook,
   todayKey,
   onClose,
   onSave,
 }: {
+  formId: string;
   editingBook: BookItem | null;
   todayKey: string;
   onClose: () => void;
@@ -79,7 +81,7 @@ function BookFormContent({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label
           htmlFor="book-title"
@@ -204,22 +206,6 @@ function BookFormContent({
           </div>
         </div>
       )}
-
-      <div className="pt-2 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          className="rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer"
-        >
-          {editingBook ? "Salvar livro" : "Adicionar livro"}
-        </button>
-      </div>
     </form>
   );
 }
@@ -769,6 +755,7 @@ export function ReadingModule() {
         title="Calculadora de Ritmo"
         description="Calcule sua previsão de término ou o ritmo diário necessário"
         maxWidthClass="max-w-md"
+        bodyClassName="pb-8"
       >
         <div className="space-y-4">
           <div>
@@ -888,10 +875,29 @@ export function ReadingModule() {
         title={editingBook ? "Editar livro" : "Adicionar livro"}
         description="Registre sua leitura atual ou um livro já concluído na sua estante."
         maxWidthClass="max-w-md"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setBookModalOpen(false)}
+              className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="book-editor-form"
+              className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+            >
+              {editingBook ? "Salvar livro" : "Adicionar livro"}
+            </button>
+          </div>
+        }
       >
         {bookModalOpen && (
           <BookFormContent
             key={editingBook?.id ?? "new-book"}
+            formId="book-editor-form"
             editingBook={editingBook}
             todayKey={todayKey}
             onClose={() => setBookModalOpen(false)}
