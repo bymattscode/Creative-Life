@@ -344,7 +344,7 @@ function SettingsModalContent() {
           <button
             type="submit"
             disabled={isSavingProfile}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer disabled:opacity-60"
           >
             {isSavingProfile ? (
               <>
@@ -764,7 +764,7 @@ function SettingsModalContent() {
                 type="button"
                 disabled={isImportingBackup}
                 onClick={() => void handleConfirmImport()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-4 py-1.5 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-1.5 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer disabled:opacity-60"
               >
                 {isImportingBackup ? (
                   <>

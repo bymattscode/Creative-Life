@@ -121,7 +121,7 @@ export function GlassModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             onClick={dismissible ? onClose : undefined}
-            className="fixed inset-0 bg-slate-950/35 dark:bg-[#030407]/58 backdrop-blur-md"
+            className="fixed inset-0 bg-slate-950/55 dark:bg-black/75 backdrop-blur-md"
           />
 
           <motion.div
@@ -131,7 +131,7 @@ export function GlassModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
-            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white/82 dark:bg-[#0B0D14]/75 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.10] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_24px_64px_-20px_rgba(15,23,42,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_64px_-20px_rgba(0,0,0,0.85)] outline-none`}
+            className={`relative z-10 w-full ${maxWidthClass} max-h-[90dvh] flex flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.10] shadow-2xl outline-none`}
           >
             <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
               <div className="min-w-0">
@@ -166,7 +166,7 @@ export function GlassModal({
             </div>
 
             {footer && (
-              <div className="shrink-0 border-t border-black/[0.06] dark:border-white/[0.06] bg-white/60 dark:bg-[#0B0D14]/65 backdrop-blur-xl px-5 sm:px-6 py-3.5">
+              <div className="shrink-0 border-t border-black/[0.06] dark:border-white/[0.06] bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl px-5 sm:px-6 py-3.5">
                 {footer}
               </div>
             )}

@@ -173,7 +173,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
               <button
                 type="button"
                 onClick={() => handleOpenAuth("signup", "navbar")}
-                className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-display font-semibold text-[#09090B] transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-display font-semibold text-[#09090B] transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
               >
                 Criar conta
               </button>
@@ -232,7 +232,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                     <button
                       type="button"
                       onClick={() => handleOpenAuth("signup", "hero")}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Começar gratuitamente</span>
                       <ArrowRight className="h-4 w-4" />
@@ -381,7 +381,7 @@ export function LandingPage({ onOpenAuth }: LandingPageProps) {
                     <button
                       type="button"
                       onClick={() => handleOpenAuth("signup", "final_cta")}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Começar gratuitamente</span>
                       <ArrowRight className="h-4 w-4" />

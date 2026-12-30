@@ -221,7 +221,7 @@ function SandboxWorkspaceShell({
           <button
             type="button"
             onClick={handleRequestSignUp}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.98] px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-display font-semibold text-[#09090B] lime-glow transition-all cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] active:scale-[0.98] px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-display font-semibold text-[#09090B] transition-all cursor-pointer whitespace-nowrap"
           >
             <span className="sm:hidden">Criar conta</span>
             <span className="hidden sm:inline">Criar conta para salvar</span>
@@ -265,7 +265,7 @@ function SandboxWorkspaceShell({
                     width={32}
                     height={32}
                     loading="eager"
-                    className="h-8 w-8 object-contain drop-shadow-[0_1px_6px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_10px_rgba(184,255,0,0.28)]"
+                    className="h-8 w-8 object-contain"
                   />
                 </span>
               </div>

@@ -575,7 +575,7 @@ export function AuthScreen({
             <button
               type="submit"
               disabled={!canSubmitEmail}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-4 py-3 font-display text-sm font-semibold text-[#09090B] lime-glow transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#B8FF00] hover:bg-[#b5f226] active:scale-[0.99] px-4 py-3 font-display text-sm font-semibold text-[#09090B] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isEmailSubmitting ? (
                 <>

@@ -359,7 +359,7 @@ export function ReadingModule() {
                 setEditingBook(null);
                 setBookModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>Novo livro</span>
@@ -887,7 +887,7 @@ export function ReadingModule() {
             <button
               type="submit"
               form="book-editor-form"
-              className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+              className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
             >
               {editingBook ? "Salvar livro" : "Adicionar livro"}
             </button>

@@ -476,7 +476,7 @@ export function TopNav() {
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-full bg-[#B8FF00] lime-glow"
+                      className="absolute inset-0 rounded-full bg-[#B8FF00]"
                     />
                   )}
                   <Icon
@@ -689,7 +689,7 @@ export function TopNav() {
                             closeMenu();
                             onRequestSignUp?.();
                           }}
-                          className="w-full rounded-xl bg-[#B8FF00] hover:bg-[#c5ff29] px-3.5 py-2 font-display text-xs font-semibold text-[#09090B] lime-glow transition-colors cursor-pointer"
+                          className="w-full rounded-xl bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
                         >
                           Criar conta para salvar
                         </button>
@@ -928,7 +928,7 @@ export function TopNav() {
               <button
                 type="button"
                 onClick={() => setIosInstallOpen(false)}
-                className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
+                className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer"
               >
                 Entendi
               </button>

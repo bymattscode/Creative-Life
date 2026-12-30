@@ -128,7 +128,7 @@ function CookiePreferencesModalContent({
           <button
             type="button"
             onClick={() => saveCustomConsent(analyticsEnabled)}
-            className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-4 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+            className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
           >
             Salvar preferências
           </button>
@@ -197,7 +197,7 @@ export function CookieConsentBanner() {
               <button
                 type="button"
                 onClick={acceptAll}
-                className="flex-1 sm:flex-none rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-3.5 py-1.5 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
+                className="flex-1 sm:flex-none rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] px-3.5 py-1.5 font-display text-xs font-semibold text-[#09090B] transition-colors cursor-pointer whitespace-nowrap"
               >
                 Aceitar todos
               </button>

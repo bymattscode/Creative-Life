@@ -518,7 +518,7 @@ function AccountSecurityModalContent() {
             <button
               type="submit"
               disabled={!canUpdatePassword}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-5 py-2.5 font-display text-xs font-semibold text-[#09090B] lime-glow transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#B8FF00] hover:bg-[#b5f226] active:scale-[0.99] px-5 py-2.5 font-display text-xs font-semibold text-[#09090B] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSavingPassword ? (
                 <>

@@ -1106,10 +1106,6 @@ export function CreativeLifeProvider({
       debounceTimerRef.current = null;
       void flushCloudSync(userId, latestStateRef.current, sharedOwnerId);
     }, debounceMs);
-
-    return () => {
-      cancelPendingCloudSync();
-    };
   }, [
     sandboxMode,
     state,
@@ -1121,6 +1117,13 @@ export function CreativeLifeProvider({
     cancelPendingCloudSync,
     flushCloudSync,
   ]);
+
+  // Dedicated unmount-only cleanup so non-mutating re-renders never cancel a pending cloud save
+  useEffect(() => {
+    return () => {
+      cancelPendingCloudSync();
+    };
+  }, [cancelPendingCloudSync]);
 
   // Automatic retry on network reconnection
   useEffect(() => {

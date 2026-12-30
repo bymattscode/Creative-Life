@@ -631,7 +631,7 @@ export function NotesModule() {
           <button
             type="button"
             onClick={handleCreateNote}
-            className="inline-flex items-center self-start sm:self-auto gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shrink-0"
+            className="inline-flex items-center self-start sm:self-auto gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer shrink-0"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             <span>Nova nota</span>

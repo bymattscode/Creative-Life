@@ -320,7 +320,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18 }}
         onClick={onClose}
-        className="fixed inset-0 bg-slate-950/35 dark:bg-[#030407]/58 backdrop-blur-md"
+        className="fixed inset-0 bg-slate-950/55 dark:bg-black/75 backdrop-blur-md"
       />
 
       {/* Compact 2-Zone Frosted Glass Modal unified with GlassModal */}
@@ -339,7 +339,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
             : { opacity: 0, y: 12, scale: 0.98 }
         }
         transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-[480px] rounded-3xl bg-white/82 dark:bg-[#0B0D14]/75 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.10] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_24px_64px_-20px_rgba(15,23,42,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_64px_-20px_rgba(0,0,0,0.85)] overflow-hidden outline-none"
+        className="relative z-10 w-full max-w-[480px] rounded-3xl bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl border border-black/[0.08] dark:border-white/[0.10] shadow-2xl overflow-hidden outline-none"
       >
         {/* Floating Discreet Close Button */}
         <button
@@ -467,7 +467,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+                  className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
                 >
                   Começar
                 </button>
@@ -477,7 +477,7 @@ function QuickTutorialDialog({ onClose }: { onClose: () => void }) {
                   onClick={() =>
                     setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1))
                   }
-                  className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+                  className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
                 >
                   Próximo
                 </button>

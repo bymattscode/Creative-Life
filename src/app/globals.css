@@ -182,15 +182,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle accent glows */
-.lime-glow {
-  box-shadow: 0 0 22px -6px rgba(184, 255, 0, 0.42);
-}
-
-[data-theme="light"] .lime-glow {
-  box-shadow: 0 8px 20px -8px rgba(77, 124, 15, 0.35);
-}
-
 .purple-glow {
   box-shadow: 0 0 24px -6px rgba(124, 58, 237, 0.45);
 }

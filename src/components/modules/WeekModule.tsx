@@ -552,7 +552,7 @@ function TagsManagerContent() {
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow cursor-pointer shrink-0 whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             <span>Criar</span>
@@ -875,7 +875,7 @@ export function WeekModule() {
               <button
                 type="button"
                 onClick={() => openCreateTaskModal()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                 <span>Nova tarefa</span>
@@ -926,7 +926,7 @@ export function WeekModule() {
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-full bg-[#B8FF00] lime-glow"
+                      className="absolute inset-0 rounded-full bg-[#B8FF00]"
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>
@@ -1570,7 +1570,7 @@ export function WeekModule() {
                     />
                     <button
                       type="submit"
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] px-4 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow hover:opacity-95 cursor-pointer shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] px-4 py-2.5 font-display text-xs font-bold text-[#09090B] hover:opacity-95 cursor-pointer shrink-0"
                     >
                       <Plus className="h-4 w-4 stroke-[2.5]" />
                       <span>Adicionar</span>
@@ -2016,7 +2016,7 @@ export function WeekModule() {
               <button
                 type="submit"
                 form="trello-task-form"
-                className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
               >
                 {taskModalState?.mode === "edit"
                   ? "Salvar alterações"

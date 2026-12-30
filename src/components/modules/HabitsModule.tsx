@@ -91,8 +91,8 @@ function getHeatmapCellStyle(
       : "bg-[#B8FF00]/72 border-[#B8FF00]/75";
   }
   return isLight
-    ? "bg-[#65A30D] border-[#4D7C0F] shadow-[0_0_8px_rgba(101,163,13,0.35)]"
-    : "bg-[#B8FF00] border-[#B8FF00] shadow-[0_0_10px_rgba(184,255,0,0.45)]";
+    ? "bg-[#65A30D] border-[#4D7C0F]"
+    : "bg-[#B8FF00] border-[#B8FF00]";
 }
 
 function mapActionCountToIntensity(count: number): number {
@@ -516,7 +516,7 @@ export function HabitsModule() {
                 setEditingHabit(null);
                 setHabitModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>Novo hábito</span>
@@ -607,7 +607,7 @@ export function HabitsModule() {
                           <span
                             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all ${
                               done
-                                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow"
+                                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                                 : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--accent-lime-text)]"
                             }`}
                           >
@@ -739,7 +739,7 @@ export function HabitsModule() {
                               <span
                                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all ${
                                   done
-                                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow"
+                                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                                     : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--accent-lime-text)]"
                                 }`}
                               >
@@ -984,7 +984,7 @@ export function HabitsModule() {
                             day.isFuture
                               ? "border-[var(--border-glass)] bg-transparent opacity-30 cursor-not-allowed"
                               : done
-                                ? `border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow ${isReadOnly ? "cursor-default" : "cursor-pointer"}`
+                                ? `border-[#B8FF00] bg-[#B8FF00] text-[#09090B] ${isReadOnly ? "cursor-default" : "cursor-pointer"}`
                                 : partial
                                   ? `border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)] ${isReadOnly ? "cursor-default" : "cursor-pointer"}`
                                   : day.isToday
@@ -1295,7 +1295,7 @@ export function HabitsModule() {
             <button
               type="submit"
               form="habit-editor-form"
-              className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+              className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
             >
               {editingHabit ? "Salvar hábito" : "Criar hábito"}
             </button>

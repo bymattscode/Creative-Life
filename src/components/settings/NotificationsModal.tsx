@@ -576,7 +576,7 @@ function NotificationsModalContent({
             className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-display text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               isDeviceActive
                 ? "border border-[var(--border-strong)] bg-[var(--surface-glass-strong)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)]"
-                : "border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] text-[#09090B] lime-glow"
+                : "border border-black/10 bg-[#B8FF00] hover:bg-[#b5f226] text-[#09090B]"
             }`}
           >
             {isTogglingMaster ? (

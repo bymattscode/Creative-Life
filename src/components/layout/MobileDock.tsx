@@ -51,7 +51,7 @@ export function MobileDock() {
                       isSandbox ? "sandboxMobileNavPill" : "mobileNavPill"
                     }
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-[#B8FF00] lime-glow"
+                    className="absolute inset-0 rounded-xl bg-[#B8FF00]"
                   />
                 )}
                 <Icon

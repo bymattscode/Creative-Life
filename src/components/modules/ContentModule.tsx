@@ -187,7 +187,7 @@ function ContentEditorContent({
                 aria-pressed={active}
                 className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
                   active
-                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow"
+                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                     : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                 }`}
               >
@@ -642,7 +642,7 @@ export function ContentModule() {
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-full bg-[#B8FF00] lime-glow"
+                      className="absolute inset-0 rounded-full bg-[#B8FF00]"
                     />
                   )}
                   <Icon className="relative z-10 h-3.5 w-3.5" />
@@ -656,7 +656,7 @@ export function ContentModule() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>Novo conteúdo</span>
@@ -817,7 +817,7 @@ export function ContentModule() {
                               {showDropBefore && (
                                 <span
                                   aria-hidden="true"
-                                  className="pointer-events-none absolute -top-1.5 left-1 right-1 h-0.5 rounded-full bg-[var(--accent-lime-fill)] shadow-[0_0_8px_rgba(184,255,0,0.65)]"
+                                  className="pointer-events-none absolute -top-1.5 left-1 right-1 h-0.5 rounded-full bg-[var(--accent-lime-fill)]"
                                 />
                               )}
 
@@ -872,7 +872,7 @@ export function ContentModule() {
                               {showDropAfter && (
                                 <span
                                   aria-hidden="true"
-                                  className="pointer-events-none absolute -bottom-1.5 left-1 right-1 h-0.5 rounded-full bg-[var(--accent-lime-fill)] shadow-[0_0_8px_rgba(184,255,0,0.65)]"
+                                  className="pointer-events-none absolute -bottom-1.5 left-1 right-1 h-0.5 rounded-full bg-[var(--accent-lime-fill)]"
                                 />
                               )}
                             </div>
@@ -1037,7 +1037,7 @@ export function ContentModule() {
               <button
                 type="submit"
                 form="content-editor-form"
-                className="rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-colors cursor-pointer"
+                className="rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer"
               >
                 {editingItem ? "Salvar alterações" : "Criar conteúdo"}
               </button>

@@ -137,7 +137,7 @@ function HydrationSkeleton({
               width={36}
               height={36}
               loading="eager"
-              className="h-9 w-9 object-contain drop-shadow-[0_1px_6px_rgba(101,163,13,0.22)] dark:drop-shadow-[0_0_10px_rgba(184,255,0,0.28)]"
+              className="h-9 w-9 object-contain"
             />
           </span>
         </div>

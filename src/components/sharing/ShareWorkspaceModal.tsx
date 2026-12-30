@@ -510,7 +510,7 @@ export function ShareWorkspaceModal() {
             <button
               type="submit"
               disabled={isSendingEmail || selectedModules.length === 0}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] hover:bg-[#c5ff29] px-4 text-xs font-display font-bold text-[#09090B] disabled:opacity-55 transition-all cursor-pointer"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#B8FF00] hover:bg-[#b5f226] px-4 text-xs font-display font-bold text-[#09090B] disabled:opacity-55 transition-all cursor-pointer"
             >
               {isSendingEmail ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

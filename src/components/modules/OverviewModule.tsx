@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -22,6 +22,7 @@ import {
   getWeekDays,
   isHabitCompleted,
   isTaskCompletedOnDate,
+  toDateKey,
 } from "@/lib/date-utils";
 import {
   GOAL_AREA_LABELS,
@@ -50,6 +51,10 @@ export function OverviewModule() {
   } = useCreativeLife();
 
   const [quickTaskTitle, setQuickTaskTitle] = useState("");
+  const quickInputRef = useRef<HTMLInputElement>(null);
+
+  const effectiveTodayKey =
+    todayKey === "2026-01-01" && currentDate ? toDateKey(currentDate) : todayKey;
 
   const userName = state.profile.name.trim() || "Creativo";
   const greeting = currentDate ? getGreeting(currentDate.getHours()) : "Olá";
@@ -67,10 +72,10 @@ export function OverviewModule() {
   const todayTasks = useMemo(
     () =>
       state.tasks
-        .filter((t) => doesTaskOccurOnDate(t, todayKey))
+        .filter((t) => doesTaskOccurOnDate(t, effectiveTodayKey))
         .sort((a, b) => {
-          const aDone = isTaskCompletedOnDate(a, todayKey);
-          const bDone = isTaskCompletedOnDate(b, todayKey);
+          const aDone = isTaskCompletedOnDate(a, effectiveTodayKey);
+          const bDone = isTaskCompletedOnDate(b, effectiveTodayKey);
           if (aDone !== bDone) return aDone ? 1 : -1;
           const aHasTime = Boolean(a.time?.trim());
           const bHasTime = Boolean(b.time?.trim());
@@ -82,11 +87,11 @@ export function OverviewModule() {
           }
           return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
         }),
-    [state.tasks, todayKey]
+    [state.tasks, effectiveTodayKey]
   );
 
   const completedTasksCount = todayTasks.filter((t) =>
-    isTaskCompletedOnDate(t, todayKey)
+    isTaskCompletedOnDate(t, effectiveTodayKey)
   ).length;
   const tasksPct =
     todayTasks.length > 0
@@ -132,10 +137,17 @@ export function OverviewModule() {
     e.preventDefault();
     if (isReadOnly) return;
     const clean = quickTaskTitle.trim();
-    if (!clean) return;
+    if (!clean) {
+      quickInputRef.current?.focus();
+      return;
+    }
+    const targetDateKey =
+      effectiveTodayKey === "2026-01-01"
+        ? toDateKey(new Date())
+        : effectiveTodayKey;
     addTask({
       title: clean,
-      dateKey: todayKey,
+      dateKey: targetDateKey,
       category: state.taskCategories[0]?.id ?? "foco",
     });
     setQuickTaskTitle("");
@@ -245,7 +257,7 @@ export function OverviewModule() {
               </div>
               <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-hover)]">
                 <motion.div
-                  className="h-full rounded-full bg-[var(--accent-lime-fill)] lime-glow"
+                  className="h-full rounded-full bg-[var(--accent-lime-fill)]"
                   initial={false}
                   animate={{ width: `${waterPct}%` }}
                   transition={{ type: "spring", stiffness: 220, damping: 24 }}
@@ -264,7 +276,7 @@ export function OverviewModule() {
                   type="button"
                   whileTap={{ scale: 0.94 }}
                   onClick={() => addWaterMl(500)}
-                  className="flex-1 rounded-full bg-[#B8FF00] px-2.5 py-1.5 font-display text-xs font-bold text-[#09090B] tabular-nums transition-opacity hover:opacity-95 cursor-pointer"
+                  className="flex-1 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-2.5 py-1.5 font-display text-xs font-bold text-[#09090B] tabular-nums transition-colors cursor-pointer"
                 >
                   +500ml
                 </motion.button>
@@ -380,6 +392,7 @@ export function OverviewModule() {
           {!isReadOnly && (
             <form onSubmit={handleQuickAddTask} className="mt-4 flex items-center gap-2">
               <input
+                ref={quickInputRef}
                 type="text"
                 value={quickTaskTitle}
                 onChange={(e) => setQuickTaskTitle(e.target.value)}
@@ -390,7 +403,7 @@ export function OverviewModule() {
               <button
                 type="submit"
                 aria-label="Adicionar tarefa"
-                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-4 font-display text-xs font-bold text-[#09090B] lime-glow transition-all cursor-pointer shrink-0"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 font-display text-xs font-bold text-[#09090B] transition-colors cursor-pointer shrink-0"
               >
                 <Plus className="h-4 w-4 stroke-[2.5]" />
                 <span className="hidden sm:inline">Adicionar</span>
@@ -411,7 +424,7 @@ export function OverviewModule() {
               </div>
             ) : (
               todayTasks.map((task) => {
-                const done = isTaskCompletedOnDate(task, todayKey);
+                const done = isTaskCompletedOnDate(task, effectiveTodayKey);
                 const catObj = categoryMap.get(task.category);
                 const dotColor = catObj
                   ? TASK_TAG_COLOR_CLASSES[catObj.color].dot
@@ -423,7 +436,7 @@ export function OverviewModule() {
                     key={task.id}
                     type="button"
                     disabled={isReadOnly}
-                    onClick={() => toggleTask(task.id, todayKey)}
+                    onClick={() => toggleTask(task.id, effectiveTodayKey)}
                     className={`w-full flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-all ${
                       isReadOnly ? "cursor-default" : "cursor-pointer"
                     } ${
@@ -658,7 +671,7 @@ export function OverviewModule() {
                                 day.isFuture
                                   ? "border-[var(--border-glass)] bg-transparent opacity-30 cursor-not-allowed"
                                   : done
-                                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] lime-glow cursor-pointer"
+                                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] cursor-pointer"
                                     : partial
                                       ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)] cursor-pointer"
                                       : day.isToday

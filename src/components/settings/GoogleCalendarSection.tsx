@@ -491,7 +491,7 @@ export function GoogleCalendarSection() {
                 type="button"
                 disabled={isConnecting || !status.configured}
                 onClick={handleConnect}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] lime-glow transition-opacity disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isConnecting ? (
                   <>
@@ -554,7 +554,7 @@ export function GoogleCalendarSection() {
                   type="button"
                   disabled={isSyncing || isDisconnecting}
                   onClick={handleSyncNow}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] lime-glow transition-opacity disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`}

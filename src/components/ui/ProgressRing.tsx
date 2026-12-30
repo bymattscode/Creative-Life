@@ -61,9 +61,6 @@ export function ProgressRing({
           initial={false}
           animate={{ strokeDashoffset }}
           transition={{ type: "spring", stiffness: 120, damping: 20 }}
-          style={{
-            filter: "drop-shadow(0 0 6px rgba(101, 163, 13, 0.28))",
-          }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">

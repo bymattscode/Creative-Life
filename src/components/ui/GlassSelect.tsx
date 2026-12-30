@@ -195,7 +195,7 @@ export function GlassSelect({
                     variant === "pill" ? 168 : coords.width
                   ),
                 }}
-                className="z-[70] max-h-60 overflow-y-auto rounded-2xl border border-black/[0.08] dark:border-white/[0.10] bg-white/88 dark:bg-[#0B0D14]/82 backdrop-blur-2xl p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_18px_48px_-14px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_18px_48px_-14px_rgba(0,0,0,0.75)]"
+                className="z-[70] max-h-60 overflow-y-auto rounded-2xl border border-black/[0.08] dark:border-white/[0.10] bg-white/95 dark:bg-[#0B0D14]/92 backdrop-blur-xl p-1.5 shadow-2xl"
               >
                 {options.map((opt, idx) => {
                   const isSelected = opt.value === value;

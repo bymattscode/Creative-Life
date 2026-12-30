@@ -866,7 +866,7 @@ export function OnboardingFlow() {
               <button
                 type="button"
                 onClick={handleContinueFromStep1}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2.5 font-display text-xs sm:text-[13px] font-bold text-[#09090B] lime-glow transition-colors active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs sm:text-[13px] font-bold text-[#09090B] transition-colors active:scale-[0.99] cursor-pointer"
               >
                 <span>Continuar</span>
                 <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -877,7 +877,7 @@ export function OnboardingFlow() {
               <button
                 type="button"
                 onClick={() => goToStep(3)}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2.5 font-display text-xs sm:text-[13px] font-bold text-[#09090B] lime-glow transition-colors active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs sm:text-[13px] font-bold text-[#09090B] transition-colors active:scale-[0.99] cursor-pointer"
               >
                 <span>Continuar</span>
                 <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -888,7 +888,7 @@ export function OnboardingFlow() {
               <button
                 type="button"
                 onClick={handleFinish}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#c5ff29] px-5 py-2.5 font-display text-xs sm:text-[13px] font-bold text-[#09090B] lime-glow transition-colors active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs sm:text-[13px] font-bold text-[#09090B] transition-colors active:scale-[0.99] cursor-pointer"
               >
                 <span>Abrir meu painel</span>
                 <ArrowRight className="h-3.5 w-3.5 stroke-[2.5]" />
