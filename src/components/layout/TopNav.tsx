@@ -357,10 +357,10 @@ export function TopNav() {
                       exit={{ opacity: 0, y: 6, scale: 0.96 }}
                       transition={{ duration: 0.16 }}
                       role="menu"
-                      className="app-modal-surface absolute left-0 top-full mt-3 z-50 w-72 rounded-2xl p-2 space-y-1.5"
+                      className="absolute left-0 top-full mt-3 z-50 w-72 rounded-2xl bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-xl border border-black/[0.10] dark:border-white/[0.10] shadow-[0_20px_50px_rgba(15,23,42,0.18)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.75)] p-2 space-y-1.5"
                     >
-                      <p className="px-2.5 pt-1 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                        Espaço pessoal
+                      <p className="px-2.5 pt-1 text-[11px] font-display font-medium text-[var(--text-secondary)]">
+                        Pessoal
                       </p>
 
                       <button
@@ -372,27 +372,36 @@ export function TopNav() {
                         }}
                         className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
                           !isViewingTeam
-                            ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--text-primary)] font-semibold"
-                            : "text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-transparent"
+                            ? "bg-black/[0.05] dark:bg-white/[0.07] text-[var(--text-primary)] font-semibold"
+                            : "text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
                         }`}
                       >
-                        <div className="min-w-0">
-                          <p className="truncate font-display font-semibold">
-                            Meu Espaço
-                          </p>
-                          <p className="text-[10px] text-[var(--text-secondary)] font-normal">
-                            Individual · Privado
-                          </p>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              !isViewingTeam
+                                ? "bg-[var(--accent-lime-fill)]"
+                                : "bg-black/15 dark:bg-white/20"
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-display font-semibold">
+                              Meu Espaço
+                            </p>
+                            <p className="text-[11px] text-[var(--text-secondary)] font-normal">
+                              Individual
+                            </p>
+                          </div>
                         </div>
                         {!isViewingTeam && (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--text-primary)]" />
                         )}
                       </button>
 
                       {activeTeams.length > 0 && (
-                        <div className="border-t border-[var(--border-glass)] pt-1.5 space-y-1">
-                          <p className="px-2.5 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                            Quadros de equipe
+                        <div className="border-t border-black/[0.06] dark:border-white/[0.06] pt-1.5 space-y-1">
+                          <p className="px-2.5 text-[11px] font-display font-medium text-[var(--text-secondary)]">
+                            Equipes
                           </p>
                           {activeTeams.map((team) => {
                             const isCurrent = activeTeam?.id === team.id;
@@ -400,10 +409,10 @@ export function TopNav() {
                             return (
                               <div
                                 key={team.id}
-                                className={`flex items-center gap-1 rounded-xl border px-1.5 py-1 transition-colors ${
+                                className={`flex items-center gap-1 rounded-xl px-1.5 py-1 transition-colors ${
                                   isCurrent
-                                    ? "bg-[var(--accent-lime-soft)] border-[var(--accent-lime-border)]"
-                                    : "border-transparent hover:bg-[var(--surface-hover)]"
+                                    ? "bg-black/[0.05] dark:bg-white/[0.07]"
+                                    : "hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
                                 }`}
                               >
                                 <button
@@ -413,21 +422,30 @@ export function TopNav() {
                                     setSpaceMenuOpen(false);
                                     switchTeam(team.id);
                                   }}
-                                  className="flex-1 min-w-0 px-1.5 py-1 text-left cursor-pointer"
+                                  className="flex-1 min-w-0 flex items-center gap-2 px-1 py-1 text-left cursor-pointer"
                                 >
-                                  <p className="truncate font-display text-xs font-semibold text-[var(--text-primary)]">
-                                    {team.name}
-                                  </p>
-                                  <p className="text-[10px] text-[var(--text-secondary)]">
-                                    {TEAM_ROLE_LABELS[team.myRole]} ·{" "}
-                                    {team.myAllowedModules.length}{" "}
-                                    {team.myAllowedModules.length === 1
-                                      ? "área"
-                                      : "áreas"}
-                                  </p>
+                                  <span
+                                    className={`h-2 w-2 shrink-0 rounded-full ${
+                                      isCurrent
+                                        ? "bg-[var(--accent-lime-fill)]"
+                                        : "bg-black/15 dark:bg-white/20"
+                                    }`}
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-display text-xs font-semibold text-[var(--text-primary)]">
+                                      {team.name}
+                                    </p>
+                                    <p className="text-[11px] text-[var(--text-secondary)]">
+                                      {TEAM_ROLE_LABELS[team.myRole]} ·{" "}
+                                      {team.myAllowedModules.length}{" "}
+                                      {team.myAllowedModules.length === 1
+                                        ? "área"
+                                        : "áreas"}
+                                    </p>
+                                  </div>
                                 </button>
                                 {isCurrent && !isNonOwner && (
-                                  <Check className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
+                                  <Check className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--text-primary)]" />
                                 )}
                                 {isNonOwner && (
                                   <button
@@ -451,9 +469,9 @@ export function TopNav() {
                       )}
 
                       {archivedTeams.length > 0 && (
-                        <div className="border-t border-[var(--border-glass)] pt-1.5 space-y-1">
-                          <p className="px-2.5 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                            Quadros salvos
+                        <div className="border-t border-black/[0.06] dark:border-white/[0.06] pt-1.5 space-y-1">
+                          <p className="px-2.5 text-[11px] font-display font-medium text-[var(--text-secondary)]">
+                            Salvos
                           </p>
                           {archivedTeams.map((team) => {
                             const isCurrent = activeTeam?.id === team.id;
@@ -462,10 +480,10 @@ export function TopNav() {
                             return (
                               <div
                                 key={team.id}
-                                className={`flex items-center gap-1 rounded-xl border px-1.5 py-1 transition-colors ${
+                                className={`flex items-center gap-1 rounded-xl px-1.5 py-1 transition-colors ${
                                   isCurrent
-                                    ? "bg-[var(--accent-lime-soft)] border-[var(--accent-lime-border)]"
-                                    : "border-transparent hover:bg-[var(--surface-hover)]"
+                                    ? "bg-black/[0.05] dark:bg-white/[0.07]"
+                                    : "hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
                                 }`}
                               >
                                 <button
@@ -475,16 +493,16 @@ export function TopNav() {
                                     setSpaceMenuOpen(false);
                                     switchTeam(team.id);
                                   }}
-                                  className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1 text-left cursor-pointer"
+                                  className="flex-1 min-w-0 flex items-center gap-2 px-1 py-1 text-left cursor-pointer"
                                 >
                                   <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
                                   <div className="min-w-0">
                                     <p className="truncate font-display text-xs font-semibold text-[var(--text-primary)]">
                                       {team.name}
                                     </p>
-                                    <span className="inline-block rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-display font-bold text-amber-700 dark:text-amber-300">
+                                    <p className="text-[10px] text-[var(--text-secondary)]">
                                       Salvo
-                                    </span>
+                                    </p>
                                   </div>
                                 </button>
                                 {team.myRole === "owner" && (
@@ -496,12 +514,12 @@ export function TopNav() {
                                       void handleReactivateTeam(team.id);
                                     }}
                                     title={`Reativar quadro ${team.name}`}
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-2 py-1 text-[10px] font-display font-semibold text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-2.5 py-1 text-[10px] font-display font-semibold text-[var(--text-primary)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                   >
                                     {isReactivating ? (
                                       <Loader2 className="h-3 w-3 animate-spin" />
                                     ) : (
-                                      <RotateCcw className="h-3 w-3 text-[var(--accent-lime-text)]" />
+                                      <RotateCcw className="h-3 w-3" />
                                     )}
                                     <span>Reativar</span>
                                   </button>
@@ -512,14 +530,14 @@ export function TopNav() {
                         </div>
                       )}
 
-                      <div className="border-t border-[var(--border-glass)] pt-1.5">
+                      <div className="border-t border-black/[0.06] dark:border-white/[0.06] pt-1.5">
                         <button
                           type="button"
                           role="menuitem"
                           onClick={handleOpenCreateTeam}
-                          className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-display text-xs font-semibold text-[var(--accent-lime-text)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                          className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-display text-xs font-semibold text-[var(--text-primary)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors cursor-pointer"
                         >
-                          <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                          <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
                           <span>Novo quadro de equipe</span>
                         </button>
                       </div>
@@ -763,7 +781,7 @@ export function TopNav() {
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.16 }}
                     role="menu"
-                    className="absolute right-0 top-full mt-3 z-50 w-64 rounded-2xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] p-2 shadow-2xl"
+                    className="absolute right-0 top-full mt-3 z-50 w-64 rounded-2xl bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-xl border border-black/[0.10] dark:border-white/[0.10] p-2 shadow-[0_20px_50px_rgba(15,23,42,0.18)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.75)]"
                   >
                     {isSandbox ? (
                       <div className="p-2 space-y-3 text-left">

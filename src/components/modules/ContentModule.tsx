@@ -8,7 +8,6 @@ import {
   Clapperboard,
   Columns3,
   Plus,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -32,13 +31,12 @@ import {
 import {
   AssigneeBadges,
   AssigneePicker,
-  getAssigneeFirstName,
 } from "@/components/sharing/AssigneePicker";
+import { CollaboratorFilterDropdown } from "@/components/sharing/CollaboratorFilterDropdown";
 import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
-import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
   SocialPlatformBadge,
   SocialPlatformIcon,
@@ -494,7 +492,7 @@ function ContentEditorContent({
 }
 
 export function ContentModule() {
-  const { user } = useAuth();
+  const { user, authDisplayName, authAvatarUrl } = useAuth();
   const {
     state,
     todayKey,
@@ -774,17 +772,12 @@ export function ContentModule() {
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             Conteúdo para Redes Sociais
           </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)] tabular-nums">
-            <span className="rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1 text-[var(--text-primary)]">
-              {stats.total} peças no pipeline
-            </span>
-            <span className="rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1">
-              {stats.scheduled} agendadas
-            </span>
-            <span className="rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-3 py-1 text-[var(--accent-lime-text)] font-semibold">
-              {stats.posted} postadas
-            </span>
-          </div>
+          <p className="mt-2 text-xs text-[var(--text-secondary)] tabular-nums">
+            {stats.total} {stats.total === 1 ? "peça" : "peças"} no pipeline ·{" "}
+            {stats.scheduled}{" "}
+            {stats.scheduled === 1 ? "agendada" : "agendadas"} · {stats.posted}{" "}
+            {stats.posted === 1 ? "postada" : "postadas"}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -810,7 +803,7 @@ export function ContentModule() {
                   onClick={() => setView(tab.id)}
                   className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? "text-[#09090B]"
+                      ? "text-slate-900 dark:text-white"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -822,7 +815,7 @@ export function ContentModule() {
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-full bg-[#B8FF00]"
+                      className="absolute inset-0 rounded-full bg-black/[0.08] border border-black/[0.14] dark:bg-white/[0.12] dark:border-white/[0.15]"
                     />
                   )}
                   <Icon className="relative z-10 h-3.5 w-3.5" />
@@ -836,7 +829,7 @@ export function ContentModule() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" />
               <span>Novo conteúdo</span>
@@ -845,145 +838,53 @@ export function ContentModule() {
         </div>
       </section>
 
-      {/* Platform Filter Bar + Collaborative Person Filter Bar */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPlatformFilter("all")}
-            className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
-              platformFilter === "all"
-                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            Todas as redes
-          </button>
+      {/* Single Unified Filter Row: Social Networks + Optional Collaborator Dropdown */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setPlatformFilter("all")}
+          aria-pressed={platformFilter === "all"}
+          className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+            platformFilter === "all"
+              ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
+              : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Todas as redes
+        </button>
 
-          {PLATFORMS.map((p) => {
-            const active = platformFilter === p;
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPlatformFilter(p)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
-                    : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <SocialPlatformIcon platform={p} className="h-3.5 w-3.5 shrink-0" />
-                <span>{SOCIAL_PLATFORM_META[p].shortLabel}</span>
-              </button>
-            );
-          })}
-        </div>
+        {PLATFORMS.map((p) => {
+          const active = platformFilter === p;
+          return (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPlatformFilter(p)}
+              aria-pressed={active}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
+                  : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <SocialPlatformIcon platform={p} className="h-3.5 w-3.5 shrink-0" />
+              <span>{SOCIAL_PLATFORM_META[p].shortLabel}</span>
+            </button>
+          );
+        })}
 
-        {/* Collaborative Person Filter Bar (ONLY when isCollaborativeSpace) */}
         {isCollaborativeSpace && contentParticipants.length > 0 && (
-          <div
-            aria-label="Filtrar peças de conteúdo por colaborador"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setAssigneeFilter("all");
-                setPersonFilterMode("assigned");
-              }}
-              aria-pressed={resolvedAssigneeFilter === "all"}
-              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                resolvedAssigneeFilter === "all"
-                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Todos
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = resolvedAssigneeFilter === "mine" ? "all" : "mine";
-                setAssigneeFilter(next);
-                if (next === "all") setPersonFilterMode("assigned");
-              }}
-              aria-pressed={resolvedAssigneeFilter === "mine"}
-              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                resolvedAssigneeFilter === "mine"
-                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Meus
-            </button>
-
-            {contentParticipants
-              .filter((participant) => participant.id !== currentUserId)
-              .map((participant) => {
-                const active = resolvedAssigneeFilter === participant.id;
-                return (
-                  <button
-                    key={participant.id}
-                    type="button"
-                    onClick={() => {
-                      const next = active ? "all" : participant.id;
-                      setAssigneeFilter(next);
-                      if (next === "all") setPersonFilterMode("assigned");
-                    }}
-                    aria-pressed={active}
-                    className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <UserAvatar
-                      name={participant.name}
-                      avatarUrl={participant.avatarUrl}
-                      size="2xs"
-                    />
-                    <span>{getAssigneeFirstName(participant.name)}</span>
-                  </button>
-                );
-              })}
-
-            {resolvedAssigneeFilter !== "all" && (
-              <div
-                role="group"
-                aria-label="Modo de filtro por colaborador"
-                className="inline-flex items-center rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.10] p-0.5 ml-0.5"
-              >
-                <button
-                  type="button"
-                  aria-pressed={personFilterMode === "assigned"}
-                  onClick={() => setPersonFilterMode("assigned")}
-                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                    personFilterMode === "assigned"
-                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  Responsável
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={personFilterMode === "activity"}
-                  onClick={() => setPersonFilterMode("activity")}
-                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                    personFilterMode === "activity"
-                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {resolvedAssigneeFilter === "mine"
-                    ? "Feito por mim"
-                    : "Feito por ela"}
-                </button>
-              </div>
-            )}
-          </div>
+          <CollaboratorFilterDropdown
+            participants={contentParticipants}
+            currentUserId={currentUserId}
+            currentUserName={authDisplayName}
+            currentUserAvatarUrl={authAvatarUrl}
+            selectedActorId={resolvedAssigneeFilter}
+            mode={personFilterMode}
+            onChangeActor={setAssigneeFilter}
+            onChangeMode={setPersonFilterMode}
+            ariaLabel="Filtrar peças de conteúdo por pessoa"
+          />
         )}
       </div>
 
@@ -1206,10 +1107,10 @@ export function ContentModule() {
                   key={f.id}
                   type="button"
                   onClick={() => setScheduleFilter(f.id)}
-                  className={`rounded-full px-3.5 py-1.5 font-display text-xs font-semibold cursor-pointer ${
+                  className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                     scheduleFilter === f.id
-                      ? "bg-[#B8FF00] text-[#09090B]"
-                      : "border border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
+                      : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {f.label}
@@ -1219,7 +1120,7 @@ export function ContentModule() {
 
             {sortedScheduleItems.length === 0 ? (
               <GlassCard padding="lg" className="text-center">
-                <Sparkles className="mx-auto h-6 w-6 text-[var(--accent-lime-text)]" />
+                <Clapperboard className="mx-auto h-6 w-6 text-[var(--text-secondary)]" />
                 <p className="mt-2.5 text-sm font-medium text-[var(--text-primary)]">
                   Nenhum conteúdo neste filtro.
                 </p>

@@ -82,15 +82,15 @@ export function EmptyTeamDecisionModal() {
             type="button"
             disabled={busyAction !== null}
             onClick={() => void handleArchive()}
-            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] hover:bg-[var(--accent-lime-soft)]/80 px-4 py-3 text-left transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] hover:bg-lime-500/[0.11] dark:hover:bg-[#BEF264]/[0.10] px-4 py-3 text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <div className="min-w-0">
               <p className="font-display text-xs font-bold text-[var(--text-primary)]">
                 Manter quadro salvo
               </p>
               <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                Arquiva todo o conteúdo e histórico em Quadros salvos para
-                consultar ou reativar depois.
+                Arquiva todo o conteúdo e histórico em Salvos para consultar ou
+                reativar depois.
               </p>
             </div>
             {busyAction === "archive" ? (
@@ -104,7 +104,7 @@ export function EmptyTeamDecisionModal() {
             type="button"
             disabled={busyAction !== null}
             onClick={() => void handleDelete()}
-            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 px-4 py-3 text-left transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full flex items-center justify-between gap-3 rounded-2xl border border-red-500/25 bg-red-500/[0.08] hover:bg-red-500/15 px-4 py-3 text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <div className="min-w-0">
               <p className="font-display text-xs font-bold text-red-600 dark:text-red-400">
@@ -127,7 +127,7 @@ export function EmptyTeamDecisionModal() {
             type="button"
             disabled={busyAction !== null}
             onClick={clearEmptyTeamDecision}
-            className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+            className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Manter ativo por enquanto
           </button>

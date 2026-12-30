@@ -10,6 +10,7 @@ interface GlassModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  titleBadge?: React.ReactNode;
   description?: string;
   maxWidthClass?: string;
   dismissible?: boolean;
@@ -33,6 +34,7 @@ export function GlassModal({
   open,
   onClose,
   title,
+  titleBadge,
   description,
   maxWidthClass = "max-w-xl",
   dismissible = true,
@@ -179,12 +181,15 @@ export function GlassModal({
           >
             <div className="shrink-0 flex items-start justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-black/[0.06] dark:border-white/[0.06]">
               <div className="min-w-0">
-                <h2
-                  id={titleId}
-                  className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)]"
-                >
-                  {title}
-                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id={titleId}
+                    className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] truncate"
+                  >
+                    {title}
+                  </h2>
+                  {titleBadge}
+                </div>
                 {description && (
                   <p className="mt-1 text-sm text-[var(--text-secondary)]">
                     {description}

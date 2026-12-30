@@ -13,7 +13,6 @@ import {
   Inbox,
   Plus,
   Repeat,
-  Sparkles,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -47,14 +46,13 @@ import {
 import {
   AssigneeBadges,
   AssigneePicker,
-  getAssigneeFirstName,
 } from "@/components/sharing/AssigneePicker";
+import { CollaboratorFilterDropdown } from "@/components/sharing/CollaboratorFilterDropdown";
 import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
 import { ProgressRing } from "@/components/ui/ProgressRing";
-import { UserAvatar } from "@/components/ui/UserAvatar";
 
 type AgendaViewMode = "today" | "week" | "month";
 
@@ -648,7 +646,7 @@ function TagsManagerContent() {
 }
 
 export function WeekModule() {
-  const { user } = useAuth();
+  const { user, authDisplayName, authAvatarUrl } = useAuth();
   const {
     state,
     todayKey,
@@ -1038,7 +1036,7 @@ export function WeekModule() {
               <button
                 type="button"
                 onClick={() => openCreateTaskModal()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 font-display text-xs font-bold text-[#09090B] transition-transform hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                 <span>Nova tarefa</span>
@@ -1077,7 +1075,7 @@ export function WeekModule() {
                   onClick={() => setView(tab.id)}
                   className={`relative rounded-full px-4 sm:px-5 py-2 font-display text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? "text-[#09090B]"
+                      ? "text-slate-900 dark:text-white"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -1089,7 +1087,7 @@ export function WeekModule() {
                         stiffness: 420,
                         damping: 32,
                       }}
-                      className="absolute inset-0 rounded-full bg-[#B8FF00]"
+                      className="absolute inset-0 rounded-full bg-black/[0.08] border border-black/[0.14] dark:bg-white/[0.12] dark:border-white/[0.15]"
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>
@@ -1100,19 +1098,16 @@ export function WeekModule() {
         </div>
       </section>
 
-      {/* Unified Tag Filter Bar across Hoje, Semana & Mês */}
-      <section
-        aria-label="Filtrar tarefas por etiqueta"
-        className="space-y-2"
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Single Unified Filter Row: Tags + Optional Collaborator Dropdown */}
+      <section aria-label="Filtrar tarefas">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setTagFilter("all")}
             aria-pressed={resolvedTagFilter === "all"}
             className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
               resolvedTagFilter === "all"
-                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
+                ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
                 : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
@@ -1130,7 +1125,7 @@ export function WeekModule() {
                 aria-pressed={active}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                   active
-                    ? style.badge
+                    ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
                     : "border-[var(--border-glass)] bg-[var(--surface-glass)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -1139,113 +1134,21 @@ export function WeekModule() {
               </button>
             );
           })}
+
+          {isCollaborativeSpace && weekParticipants.length > 0 && (
+            <CollaboratorFilterDropdown
+              participants={weekParticipants}
+              currentUserId={currentUserId}
+              currentUserName={authDisplayName}
+              currentUserAvatarUrl={authAvatarUrl}
+              selectedActorId={resolvedAssigneeFilter}
+              mode={personFilterMode}
+              onChangeActor={setAssigneeFilter}
+              onChangeMode={setPersonFilterMode}
+              ariaLabel="Filtrar tarefas por pessoa"
+            />
+          )}
         </div>
-
-        {/* Collaborative Person Filter Bar (ONLY when isCollaborativeSpace) */}
-        {isCollaborativeSpace && weekParticipants.length > 0 && (
-          <div
-            aria-label="Filtrar tarefas por colaborador"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setAssigneeFilter("all");
-                setPersonFilterMode("assigned");
-              }}
-              aria-pressed={resolvedAssigneeFilter === "all"}
-              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                resolvedAssigneeFilter === "all"
-                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Todos
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = resolvedAssigneeFilter === "mine" ? "all" : "mine";
-                setAssigneeFilter(next);
-                if (next === "all") setPersonFilterMode("assigned");
-              }}
-              aria-pressed={resolvedAssigneeFilter === "mine"}
-              className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                resolvedAssigneeFilter === "mine"
-                  ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                  : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              Meus
-            </button>
-
-            {weekParticipants
-              .filter((participant) => participant.id !== currentUserId)
-              .map((participant) => {
-                const active = resolvedAssigneeFilter === participant.id;
-                return (
-                  <button
-                    key={participant.id}
-                    type="button"
-                    onClick={() => {
-                      const next = active ? "all" : participant.id;
-                      setAssigneeFilter(next);
-                      if (next === "all") setPersonFilterMode("assigned");
-                    }}
-                    aria-pressed={active}
-                    className={`inline-flex items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <UserAvatar
-                      name={participant.name}
-                      avatarUrl={participant.avatarUrl}
-                      size="2xs"
-                    />
-                    <span>{getAssigneeFirstName(participant.name)}</span>
-                  </button>
-                );
-              })}
-
-            {resolvedAssigneeFilter !== "all" && (
-              <div
-                role="group"
-                aria-label="Modo de filtro por colaborador"
-                className="inline-flex items-center rounded-full bg-black/[0.04] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.10] p-0.5 ml-0.5"
-              >
-                <button
-                  type="button"
-                  aria-pressed={personFilterMode === "assigned"}
-                  onClick={() => setPersonFilterMode("assigned")}
-                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                    personFilterMode === "assigned"
-                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  Responsável
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={personFilterMode === "activity"}
-                  onClick={() => setPersonFilterMode("activity")}
-                  className={`rounded-full px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
-                    personFilterMode === "activity"
-                      ? "bg-[#B8FF00] text-[#09090B] shadow-none"
-                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {resolvedAssigneeFilter === "mine"
-                    ? "Feito por mim"
-                    : "Feito por ela"}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </section>
 
       <AnimatePresence mode="wait">
@@ -1284,7 +1187,7 @@ export function WeekModule() {
 
                 {todayTasks.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[var(--border-glass)] bg-[var(--surface-subtle)] px-4 py-10 text-center">
-                    <Sparkles className="mx-auto h-6 w-6 text-[var(--accent-lime-text)]" />
+                    <CalendarDays className="mx-auto h-6 w-6 text-[var(--text-secondary)]" />
                     <p className="mt-2.5 text-sm font-medium text-[var(--text-primary)]">
                       {hasActiveFilter
                         ? "Nenhuma tarefa de hoje neste filtro."

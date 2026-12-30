@@ -5,19 +5,21 @@ import Link from "next/link";
 import {
   AlertCircle,
   Archive,
+  BookOpen,
+  CalendarDays,
   Check,
+  CheckCircle2,
+  Clapperboard,
   Copy,
   Crown,
   ExternalLink,
-  FolderPlus,
-  Layers,
+  FileText,
   Link2,
   Loader2,
   Mail,
   Plus,
   RotateCcw,
-  Shield,
-  Sparkles,
+  Target,
   Trash2,
   Users,
 } from "lucide-react";
@@ -33,7 +35,6 @@ import {
   canInviteTeamMembers,
   canManageMember,
   canTransferOwnership,
-  TEAM_ROLE_DESCRIPTIONS,
   TEAM_ROLE_LABELS,
   type TeamRole,
 } from "@/lib/collaboration/roles";
@@ -47,6 +48,18 @@ import {
 } from "@/lib/collaboration/types";
 
 type ModalMode = "create" | "manage";
+
+const AREA_ICONS: Record<
+  ShareableModuleId,
+  React.ComponentType<{ className?: string }>
+> = {
+  week: CalendarDays,
+  content: Clapperboard,
+  goals: Target,
+  notes: FileText,
+  habits: CheckCircle2,
+  reading: BookOpen,
+};
 
 type ConfirmIntent =
   | {
@@ -197,6 +210,9 @@ function ShareWorkspaceModalBody({
     return manageableTeams[0] ?? null;
   }, [mode, selectedTeamId, manageableTeams, activeTeam]);
 
+  const effectiveMode: ModalMode =
+    mode === "manage" && managedTeam ? "manage" : "create";
+
   const availableInviteModules = useMemo<ShareableModuleId[]>(() => {
     if (!managedTeam) return [];
     return managedTeam.myRole === "owner"
@@ -298,7 +314,7 @@ function ShareWorkspaceModalBody({
     setMode("manage");
     setFeedback({
       type: "success",
-      text: `Quadro "${res.team.name}" criado! Agora você já pode convidar participantes.`,
+      text: `Quadro "${res.team.name}" criado. Convide os participantes abaixo.`,
     });
   };
 
@@ -375,7 +391,7 @@ function ShareWorkspaceModalBody({
     setFeedback({
       type: "success",
       text: copied
-        ? "Link de convite gerado e copiado!"
+        ? "Link de convite gerado e copiado."
         : "Link de convite gerado com sucesso.",
     });
   };
@@ -396,7 +412,7 @@ function ShareWorkspaceModalBody({
       });
       return;
     }
-    setFeedback({ type: "success", text: "Cargo atualizado com sucesso." });
+    setFeedback({ type: "success", text: "Cargo atualizado." });
   };
 
   const handleExecuteConfirm = async () => {
@@ -416,7 +432,6 @@ function ShareWorkspaceModalBody({
             text: res.error || "Não foi possível remover o participante.",
           });
         } else if (res.isEmptyNow) {
-          // Close ShareWorkspaceModal cleanly so EmptyTeamDecisionModal appears alone on top
           onClose();
         } else {
           setFeedback({
@@ -454,8 +469,8 @@ function ShareWorkspaceModalBody({
             type: "success",
             text:
               confirmIntent.nextStatus === "archived"
-                ? `Quadro "${confirmIntent.teamName}" arquivado em Quadros salvos.`
-                : `Quadro "${confirmIntent.teamName}" reativado com sucesso.`,
+                ? `Quadro "${confirmIntent.teamName}" arquivado em Salvos.`
+                : `Quadro "${confirmIntent.teamName}" reativado.`,
           });
         }
       } else if (confirmIntent.kind === "delete_team") {
@@ -481,8 +496,6 @@ function ShareWorkspaceModalBody({
   };
 
   const isManagedTeamArchived = managedTeam?.status === "archived";
-  const effectiveMode: ModalMode =
-    mode === "manage" && managedTeam ? "manage" : "create";
 
   const handleParentModalClose = () => {
     if (isConfirmBusy) return;
@@ -493,6 +506,86 @@ function ShareWorkspaceModalBody({
     onClose();
   };
 
+  const modalTitleBadge =
+    effectiveMode === "manage" && managedTeam ? (
+      <span className="inline-flex items-center gap-1.5">
+        <span className="rounded-full border border-black/[0.10] dark:border-white/[0.12] bg-black/[0.05] dark:bg-white/[0.08] px-2.5 py-0.5 font-display text-[11px] font-semibold text-[var(--text-primary)]">
+          {TEAM_ROLE_LABELS[managedTeam.myRole]}
+        </span>
+        {isManagedTeamArchived && (
+          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-display text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+            Salvo
+          </span>
+        )}
+      </span>
+    ) : undefined;
+
+  const modalFooter =
+    effectiveMode === "create" ? (
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={handleParentModalClose}
+          className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          form="create-team-board-form"
+          disabled={
+            isCreatingTeam || teamsMigrationRequired || !newTeamName.trim()
+          }
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {isCreatingTeam && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>Criar quadro</span>
+        </button>
+      </div>
+    ) : managedTeam && canArchiveOrDeleteTeam(managedTeam.myRole) ? (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            setConfirmIntent({
+              kind: "archive_team",
+              teamId: managedTeam.id,
+              teamName: managedTeam.name,
+              nextStatus: isManagedTeamArchived ? "active" : "archived",
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+        >
+          {isManagedTeamArchived ? (
+            <>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reativar quadro</span>
+            </>
+          ) : (
+            <>
+              <Archive className="h-3.5 w-3.5" />
+              <span>Arquivar quadro</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setConfirmIntent({
+              kind: "delete_team",
+              teamId: managedTeam.id,
+              teamName: managedTeam.name,
+            })
+          }
+          className="inline-flex items-center gap-1.5 rounded-full border border-red-500/25 bg-red-500/[0.08] hover:bg-red-500/15 px-3.5 py-1.5 font-display text-xs font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          <span>Deletar quadro</span>
+        </button>
+      </div>
+    ) : undefined;
+
   return (
     <>
       <GlassModal
@@ -500,15 +593,19 @@ function ShareWorkspaceModalBody({
         onClose={handleParentModalClose}
         title={
           effectiveMode === "manage" && managedTeam
-            ? `Quadro: ${managedTeam.name}`
-            : "Quadros de equipe"
+            ? managedTeam.name
+            : "Novo quadro de equipe"
         }
+        titleBadge={modalTitleBadge}
         description={
           effectiveMode === "manage" && managedTeam
-            ? "Gerencie participantes, cargos e convites deste quadro isolado."
-            : "Crie um quadro independente para colaborar sem expor seu Meu Espaço."
+            ? "Gerencie acessos e convites."
+            : "Um espaço separado do seu painel pessoal."
         }
-        maxWidthClass="max-w-xl"
+        maxWidthClass={
+          effectiveMode === "create" ? "max-w-[500px]" : "max-w-xl"
+        }
+        footer={modalFooter}
       >
         <div className="space-y-4">
           {teamsMigrationRequired && (
@@ -530,8 +627,8 @@ function ShareWorkspaceModalBody({
 
           {/* Pending team invites banner */}
           {pendingTeamInvites.length > 0 && (
-            <div className="rounded-2xl border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] p-3.5 space-y-2">
-              <p className="font-display text-xs font-bold text-[var(--text-primary)]">
+            <div className="rounded-2xl border border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] p-3.5 space-y-2">
+              <p className="font-display text-xs font-semibold text-[var(--text-primary)]">
                 Você tem {pendingTeamInvites.length}{" "}
                 {pendingTeamInvites.length === 1
                   ? "convite pendente"
@@ -541,7 +638,7 @@ function ShareWorkspaceModalBody({
                 {pendingTeamInvites.map((inv) => (
                   <div
                     key={inv.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] px-3 py-2"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <UserAvatar
@@ -562,7 +659,7 @@ function ShareWorkspaceModalBody({
                     <Link
                       href={`/convite/${inv.inviteToken}`}
                       onClick={onClose}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-3 py-1 font-display text-[11px] font-bold text-[#09090B] shadow-none transition-colors"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.08] text-slate-900 border border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15] px-3 py-1 font-display text-[11px] font-semibold transition-colors"
                     >
                       <span>Abrir</span>
                       <ExternalLink className="h-3 w-3" />
@@ -573,12 +670,12 @@ function ShareWorkspaceModalBody({
             </div>
           )}
 
-          {/* Quick switcher across managed teams + Create button */}
+          {/* Compact quick switcher across managed teams + New board pill */}
           {manageableTeams.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               {manageableTeams.map((team) => {
                 const isSelected =
-                  mode === "manage" && managedTeam?.id === team.id;
+                  effectiveMode === "manage" && managedTeam?.id === team.id;
                 return (
                   <button
                     key={team.id}
@@ -591,14 +688,14 @@ function ShareWorkspaceModalBody({
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-display text-xs font-semibold transition-colors cursor-pointer ${
                       isSelected
-                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
+                        ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
                         : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {team.status === "archived" ? (
                       <Archive className="h-3 w-3 shrink-0" />
                     ) : (
-                      <Users className="h-3 w-3 shrink-0 text-[var(--accent-lime-text)]" />
+                      <Users className="h-3 w-3 shrink-0" />
                     )}
                     <span className="max-w-[140px] truncate">{team.name}</span>
                   </button>
@@ -612,14 +709,29 @@ function ShareWorkspaceModalBody({
                   setFeedback(null);
                 }}
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-display text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === "create"
-                    ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] shadow-none"
-                    : "bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border-black/[0.08] dark:border-white/[0.10] text-[var(--text-primary)]"
+                  effectiveMode === "create"
+                    ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
+                    : "bg-black/[0.03] hover:bg-black/[0.06] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <Plus className="h-3 w-3" />
                 <span>Novo quadro</span>
               </button>
+
+              {effectiveMode === "manage" &&
+                managedTeam &&
+                activeTeam?.id !== managedTeam.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      switchTeam(managedTeam.id);
+                      onClose();
+                    }}
+                    className="ml-auto rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    Abrir quadro
+                  </button>
+                )}
             </div>
           )}
 
@@ -629,28 +741,20 @@ function ShareWorkspaceModalBody({
               className={`rounded-xl border px-3.5 py-2.5 text-xs ${
                 feedback.type === "error"
                   ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
-                  : "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
+                  : "border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] text-[var(--text-primary)]"
               }`}
             >
               {feedback.text}
             </div>
           )}
 
-          {/* MODE 1: CREATE NEW ISOLATED TEAM BOARD */}
+          {/* TELA A: CREATE NEW ISOLATED TEAM BOARD */}
           {effectiveMode === "create" && (
-            <form onSubmit={handleCreateTeam} className="space-y-4">
-              <div className="flex items-start gap-2.5 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3.5 text-xs text-[var(--text-secondary)] leading-relaxed">
-                <Shield className="h-4 w-4 shrink-0 mt-0.5 text-[var(--accent-lime-text)]" />
-                <p>
-                  Seu{" "}
-                  <strong className="text-[var(--text-primary)]">
-                    Meu Espaço
-                  </strong>{" "}
-                  permanece 100% individual e privado. Cada quadro de equipe é
-                  independente.
-                </p>
-              </div>
-
+            <form
+              id="create-team-board-form"
+              onSubmit={handleCreateTeam}
+              className="space-y-4"
+            >
               <div>
                 <label
                   htmlFor="team-board-name"
@@ -665,71 +769,52 @@ function ShareWorkspaceModalBody({
                   maxLength={80}
                   value={newTeamName}
                   onChange={(e) => setNewTeamName(e.target.value)}
-                  placeholder="Ex.: Equipe Dev, Projeto Petrobras, Estúdio..."
+                  placeholder="Nome da equipe ou projeto"
                   className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <span className="block text-xs font-medium text-[var(--text-secondary)]">
-                  Origem dos dados
+                  Começar como
                 </span>
                 <div
                   role="radiogroup"
                   aria-label="Origem dos dados do quadro"
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                  className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-1"
                 >
                   <button
                     type="button"
                     role="radio"
                     aria-checked={dataSource === "blank"}
                     onClick={() => setDataSource("blank")}
-                    className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    className={`rounded-lg px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
                       dataSource === "blank"
-                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)]"
-                        : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+                        ? "bg-black/[0.08] text-slate-900 border border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
+                        : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-[var(--text-primary)]">
-                        <Sparkles className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-                        <span>Iniciar quadro do zero</span>
-                      </span>
-                      {dataSource === "blank" && (
-                        <Check className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-                      )}
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                      Quadro limpo, sem tarefas ou itens antigos.
-                    </p>
+                    Quadro em branco
                   </button>
-
                   <button
                     type="button"
                     role="radio"
                     aria-checked={dataSource === "copy_personal"}
                     onClick={() => setDataSource("copy_personal")}
-                    className={`rounded-2xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    className={`rounded-lg px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
                       dataSource === "copy_personal"
-                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)]"
-                        : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+                        ? "bg-black/[0.08] text-slate-900 border border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
+                        : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-[var(--text-primary)]">
-                        <Layers className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-                        <span>Copiar do meu espaço</span>
-                      </span>
-                      {dataSource === "copy_personal" && (
-                        <Check className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-                      )}
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                      Cria um clone independente das áreas selecionadas. Edições
-                      nunca alteram seu espaço individual.
-                    </p>
+                    Copiar do meu espaço
                   </button>
                 </div>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {dataSource === "blank"
+                    ? "Inicia vazio, sem tarefas ou registros antigos."
+                    : "Cria uma cópia independente das áreas marcadas, sem alterar seu espaço pessoal."}
+                </p>
               </div>
 
               <div className="space-y-2">
@@ -737,135 +822,101 @@ function ShareWorkspaceModalBody({
                   <span className="text-xs font-medium text-[var(--text-secondary)]">
                     Áreas do quadro
                   </span>
-                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-                    {newTeamModules.length}{" "}
-                    {newTeamModules.length === 1
-                      ? "selecionada"
-                      : "selecionadas"}
+                  <span className="text-xs text-[var(--text-secondary)] tabular-nums">
+                    {newTeamModules.length}/{SHAREABLE_MODULES.length}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {SHAREABLE_MODULES.map((mod) => {
                     const active = newTeamModules.includes(mod);
+                    const Icon = AREA_ICONS[mod];
                     return (
                       <button
                         key={mod}
                         type="button"
                         aria-pressed={active}
                         onClick={() => toggleCreateModule(mod)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left font-display text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
+                            ? "border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] text-[var(--text-primary)]"
                             : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         }`}
                       >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {SHAREABLE_MODULE_LABELS[mod]}
+                          </span>
+                        </span>
                         {active && (
-                          <Check className="h-3 w-3 text-[var(--accent-lime-text)]" />
+                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
                         )}
-                        <span>{SHAREABLE_MODULE_LABELS[mod]}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
-
-              <div className="flex justify-end pt-1">
-                <button
-                  type="submit"
-                  disabled={
-                    isCreatingTeam ||
-                    teamsMigrationRequired ||
-                    !newTeamName.trim()
-                  }
-                  className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2.5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isCreatingTeam ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <FolderPlus className="h-3.5 w-3.5" />
-                  )}
-                  <span>Criar quadro de equipe</span>
-                </button>
-              </div>
             </form>
           )}
 
-          {/* MODE 2: MANAGE TEAM BOARD & ROLE HIERARCHY */}
+          {/* TELA B: MANAGE TEAM BOARD & ROLE HIERARCHY */}
           {effectiveMode === "manage" && managedTeam && (
             <div className="space-y-5">
-              {/* Board Header Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-3.5 py-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="truncate font-display text-sm font-bold text-[var(--text-primary)]">
-                    {managedTeam.name}
-                  </span>
-                  <span className="rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2 py-0.5 font-display text-[10px] font-bold text-[var(--accent-lime-text)]">
-                    {TEAM_ROLE_LABELS[managedTeam.myRole]}
-                  </span>
-                  {isManagedTeamArchived && (
-                    <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                      Salvo
-                    </span>
-                  )}
-                </div>
-
-                {activeTeam?.id !== managedTeam.id && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      switchTeam(managedTeam.id);
-                      onClose();
-                    }}
-                    className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
-                  >
-                    Abrir quadro
-                  </button>
-                )}
-              </div>
-
-              {/* Invite Form (disabled while archived) */}
+              {/* Compact Invite Section */}
               {!isManagedTeamArchived && (
-                <div className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-4 space-y-3.5">
-                  <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                    Convidar para o quadro
+                <div className="space-y-3">
+                  <h3 className="font-display text-xs font-semibold text-[var(--text-secondary)]">
+                    Convidar
                   </h3>
 
-                  {/* Role selector respecting hierarchy */}
-                  <div className="space-y-1.5">
-                    <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                      Cargo do convidado
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {assignableRoles.map((role) => {
-                        const active = resolvedInviteRole === role;
-                        return (
-                          <button
-                            key={role}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setInviteRole(role)}
-                            className={`rounded-full border px-3 py-1 font-display text-xs font-semibold transition-colors cursor-pointer ${
-                              active
-                                ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B] shadow-none"
-                                : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {TEAM_ROLE_LABELS[role]}
-                          </button>
-                        );
-                      })}
+                  <form
+                    onSubmit={handleInviteByEmail}
+                    className="flex flex-col sm:flex-row sm:items-center gap-2"
+                  >
+                    <div className="relative flex-1">
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <input
+                        type="email"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="email@exemplo.com"
+                        aria-label="E-mail do convidado"
+                        className="cl-input h-[34px] w-full rounded-xl pl-9 pr-3.5 text-xs"
+                      />
                     </div>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
-                      {TEAM_ROLE_DESCRIPTIONS[resolvedInviteRole]}
-                    </p>
-                  </div>
 
-                  {/* Modules selector */}
-                  <div className="space-y-1.5">
-                    <span className="block text-[11px] font-medium text-[var(--text-secondary)]">
-                      Áreas liberadas
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="sm:w-36">
+                      <GlassSelect
+                        size="sm"
+                        value={resolvedInviteRole}
+                        onChange={(val) =>
+                          setInviteRole(val as Exclude<TeamRole, "owner">)
+                        }
+                        options={assignableRoles.map((role) => ({
+                          value: role,
+                          label: TEAM_ROLE_LABELS[role],
+                        }))}
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isInvitingEmail || !inviteEmail.trim()}
+                      className="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                    >
+                      {isInvitingEmail && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      <span>Convidar</span>
+                    </button>
+                  </form>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      role="group"
+                      aria-label="Áreas liberadas para o convite"
+                      className="flex flex-wrap gap-1.5"
+                    >
                       {availableInviteModules.map((mod) => {
                         const active = resolvedInviteModules.includes(mod);
                         return (
@@ -876,8 +927,8 @@ function ShareWorkspaceModalBody({
                             onClick={() => toggleInviteModule(mod)}
                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                               active
-                                ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
-                                : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                ? "border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] text-[var(--text-primary)]"
+                                : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                             }`}
                           >
                             {active && (
@@ -888,47 +939,12 @@ function ShareWorkspaceModalBody({
                         );
                       })}
                     </div>
-                  </div>
 
-                  {/* Email invite + Copy link */}
-                  <form
-                    onSubmit={handleInviteByEmail}
-                    className="flex flex-col sm:flex-row gap-2"
-                  >
-                    <div className="relative flex-1">
-                      <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                      <input
-                        type="email"
-                        value={inviteEmail}
-                        onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="email@exemplo.com"
-                        aria-label="E-mail do convidado"
-                        className="cl-input w-full rounded-full pl-9 pr-3.5 py-2 text-xs"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={isInvitingEmail || !inviteEmail.trim()}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {isInvitingEmail ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="h-3.5 w-3.5" />
-                      )}
-                      <span>Convidar</span>
-                    </button>
-                  </form>
-
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-black/[0.06] dark:border-white/[0.06]">
-                    <span className="text-[11px] text-[var(--text-secondary)]">
-                      Ou compartilhe um link único de acesso
-                    </span>
                     <button
                       type="button"
                       disabled={isGeneratingLink}
                       onClick={() => void handleGenerateInviteLink()}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                     >
                       {isGeneratingLink ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -939,7 +955,7 @@ function ShareWorkspaceModalBody({
                       )}
                       <span>
                         {copiedId === "link-invite"
-                          ? "Link copiado!"
+                          ? "Link copiado"
                           : "Copiar link de convite"}
                       </span>
                     </button>
@@ -947,19 +963,18 @@ function ShareWorkspaceModalBody({
                 </div>
               )}
 
-              {/* Members List */}
-              <div className="space-y-2.5">
+              {/* Clean Participants List (dividers, zero nested heavy boxes, zero redundant Ativo badge) */}
+              <div className="space-y-2 border-t border-black/[0.06] dark:border-white/[0.06] pt-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                    Pessoas neste quadro
+                  <h3 className="font-display text-xs font-semibold text-[var(--text-secondary)]">
+                    Participantes
                   </h3>
                   <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-                    {managedTeam.members.length}{" "}
-                    {managedTeam.members.length === 1 ? "pessoa" : "pessoas"}
+                    {managedTeam.members.length}
                   </span>
                 </div>
 
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                <div className="divide-y divide-black/[0.06] dark:divide-white/[0.06] max-h-64 overflow-y-auto pr-0.5">
                   {managedTeam.members.map((member) => {
                     const displayName =
                       member.name ||
@@ -978,203 +993,142 @@ function ShareWorkspaceModalBody({
                       Boolean(member.userId) &&
                       canTransferOwnership(managedTeam.myRole);
                     const isBusy = busyMemberId === member.id;
+                    const areasSummary = member.allowedModules
+                      .map((mod) => SHAREABLE_MODULE_LABELS[mod])
+                      .join(" · ");
 
                     return (
                       <div
                         key={member.id}
-                        className="rounded-2xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-3 space-y-2"
+                        className="py-3 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                       >
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <UserAvatar
-                              name={displayName}
-                              avatarUrl={member.avatarUrl}
-                              size="md"
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <p className="truncate font-display text-xs font-bold text-[var(--text-primary)]">
-                                  {displayName}
-                                  {isSelf ? " (Você)" : ""}
-                                </p>
-                                <span
-                                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-display font-bold ${
-                                    member.status === "accepted"
-                                      ? "bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                  }`}
-                                >
-                                  {member.status === "accepted"
-                                    ? "Ativo"
-                                    : "Pendente"}
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <UserAvatar
+                            name={displayName}
+                            avatarUrl={member.avatarUrl}
+                            size="md"
+                            className="mt-0.5"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate font-display text-xs font-bold text-[var(--text-primary)]">
+                                {displayName}
+                                {isSelf && (
+                                  <span className="ml-1 font-normal text-[var(--text-secondary)]">
+                                    (você)
+                                  </span>
+                                )}
+                              </p>
+                              {member.status === "pending" && (
+                                <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-display font-semibold text-amber-700 dark:text-amber-300">
+                                  Pendente
                                 </span>
-                              </div>
-                              {member.email && member.name && (
-                                <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                                  {member.email}
-                                </p>
                               )}
                             </div>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {member.status === "pending" && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const url = `${window.location.origin}/convite/${member.inviteToken}`;
-                                  void copyToClipboard(url, member.id);
-                                }}
-                                title="Copiar link do convite"
-                                aria-label="Copiar link do convite"
-                                className="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                              >
-                                {copiedId === member.id ? (
-                                  <Check className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5" />
-                                )}
-                              </button>
+                            {member.email && member.name && (
+                              <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                                {member.email}
+                              </p>
                             )}
-
-                            {canManageThis ? (
-                              <div className="w-36">
-                                <GlassSelect
-                                  value={member.role}
-                                  disabled={isBusy}
-                                  onChange={(nextVal) =>
-                                    void handleChangeMemberRole(
-                                      managedTeam.id,
-                                      member.id,
-                                      nextVal as Exclude<TeamRole, "owner">
-                                    )
-                                  }
-                                  options={assignableRoles.map((r) => ({
-                                    value: r,
-                                    label: TEAM_ROLE_LABELS[r],
-                                  }))}
-                                />
-                              </div>
-                            ) : (
-                              <span className="rounded-full border border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] px-2.5 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)]">
-                                {TEAM_ROLE_LABELS[member.role]}
-                              </span>
+                            {areasSummary && (
+                              <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+                                {areasSummary}
+                              </p>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-black/[0.05] dark:border-white/[0.05]">
-                          <div className="flex flex-wrap gap-1">
-                            {member.allowedModules.map((mod) => (
-                              <span
-                                key={mod}
-                                className="rounded-full border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.025] dark:bg-white/[0.03] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]"
-                              >
-                                {SHAREABLE_MODULE_LABELS[mod]}
-                              </span>
-                            ))}
-                          </div>
+                        <div className="flex items-center gap-1.5 shrink-0 pl-11 sm:pl-0">
+                          {member.status === "pending" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const url = `${window.location.origin}/convite/${member.inviteToken}`;
+                                void copyToClipboard(url, member.id);
+                              }}
+                              title="Copiar link do convite"
+                              aria-label="Copiar link do convite"
+                              className="flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              {copiedId === member.id ? (
+                                <Check className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
 
-                          <div className="flex items-center gap-1.5">
-                            {canTransferToThis && member.userId && (
-                              <button
-                                type="button"
+                          {canManageThis ? (
+                            <div className="w-32">
+                              <GlassSelect
+                                size="sm"
+                                value={member.role}
                                 disabled={isBusy}
-                                onClick={() =>
-                                  setConfirmIntent({
-                                    kind: "transfer_ownership",
-                                    teamId: managedTeam.id,
-                                    teamName: managedTeam.name,
-                                    targetUserId: member.userId!,
-                                    targetName: displayName,
-                                  })
+                                onChange={(nextVal) =>
+                                  void handleChangeMemberRole(
+                                    managedTeam.id,
+                                    member.id,
+                                    nextVal as Exclude<TeamRole, "owner">
+                                  )
                                 }
-                                title={`Transferir propriedade para ${displayName}`}
-                                className="inline-flex items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-2.5 py-1 font-display text-[10px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <Crown className="h-3 w-3 text-[var(--accent-lime-text)]" />
-                                <span>Transferir</span>
-                              </button>
-                            )}
+                                options={assignableRoles.map((r) => ({
+                                  value: r,
+                                  label: TEAM_ROLE_LABELS[r],
+                                }))}
+                              />
+                            </div>
+                          ) : (
+                            <span className="rounded-full border border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] px-2.5 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)]">
+                              {TEAM_ROLE_LABELS[member.role]}
+                            </span>
+                          )}
 
-                            {canManageThis && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  setConfirmIntent({
-                                    kind: "remove_member",
-                                    teamId: managedTeam.id,
-                                    teamName: managedTeam.name,
-                                    member,
-                                  })
-                                }
-                                title={`Remover ${displayName}`}
-                                className="inline-flex items-center gap-1 rounded-full border border-red-500/25 bg-red-500/10 hover:bg-red-500/15 px-2.5 py-1 font-display text-[10px] font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                                <span>Remover</span>
-                              </button>
-                            )}
-                          </div>
+                          {canTransferToThis && member.userId && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                setConfirmIntent({
+                                  kind: "transfer_ownership",
+                                  teamId: managedTeam.id,
+                                  teamName: managedTeam.name,
+                                  targetUserId: member.userId!,
+                                  targetName: displayName,
+                                })
+                              }
+                              title={`Transferir propriedade para ${displayName}`}
+                              aria-label={`Transferir propriedade para ${displayName}`}
+                              className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <Crown className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+
+                          {canManageThis && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                setConfirmIntent({
+                                  kind: "remove_member",
+                                  teamId: managedTeam.id,
+                                  teamName: managedTeam.name,
+                                  member,
+                                })
+                              }
+                              title={`Remover ${displayName}`}
+                              aria-label={`Remover ${displayName}`}
+                              className="flex h-8 w-8 items-center justify-center rounded-full border border-red-500/20 bg-red-500/[0.08] hover:bg-red-500/15 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
                   })}
                 </div>
               </div>
-
-              {/* Owner Board Management (Archive / Reactivate / Delete) */}
-              {canArchiveOrDeleteTeam(managedTeam.myRole) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-black/[0.08] dark:border-white/[0.08]">
-                  <span className="text-[11px] font-medium text-[var(--text-secondary)]">
-                    Gestão do quadro
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmIntent({
-                          kind: "archive_team",
-                          teamId: managedTeam.id,
-                          teamName: managedTeam.name,
-                          nextStatus: isManagedTeamArchived
-                            ? "active"
-                            : "archived",
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
-                    >
-                      {isManagedTeamArchived ? (
-                        <>
-                          <RotateCcw className="h-3 w-3 text-[var(--accent-lime-text)]" />
-                          <span>Reativar quadro</span>
-                        </>
-                      ) : (
-                        <>
-                          <Archive className="h-3 w-3" />
-                          <span>Arquivar quadro</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmIntent({
-                          kind: "delete_team",
-                          teamId: managedTeam.id,
-                          teamName: managedTeam.name,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 px-3 py-1.5 font-display text-[11px] font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>Deletar quadro</span>
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -1209,7 +1163,7 @@ function ShareWorkspaceModalBody({
                 `Transferir propriedade de "${confirmIntent.teamName}" para ${confirmIntent.targetName}? Você passará a ser Administrador e ${confirmIntent.targetName} será o novo Proprietário.`}
               {confirmIntent.kind === "archive_team" &&
                 (confirmIntent.nextStatus === "archived"
-                  ? `Arquivar o quadro "${confirmIntent.teamName}" em Quadros salvos? Os dados ficam preservados para consulta ou reativação futura.`
+                  ? `Arquivar o quadro "${confirmIntent.teamName}" em Salvos? Os dados ficam preservados para consulta ou reativação futura.`
                   : `Reativar o quadro "${confirmIntent.teamName}" para edição colaborativa?`)}
               {confirmIntent.kind === "delete_team" &&
                 `Deletar permanentemente o quadro "${confirmIntent.teamName}"? Seu Meu Espaço não será afetado.`}
@@ -1220,7 +1174,7 @@ function ShareWorkspaceModalBody({
                 type="button"
                 disabled={isConfirmBusy}
                 onClick={() => setConfirmIntent(null)}
-                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Cancelar
               </button>
@@ -1229,7 +1183,7 @@ function ShareWorkspaceModalBody({
                 type="button"
                 disabled={isConfirmBusy}
                 onClick={() => void handleExecuteConfirm()}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 shadow-none ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-none ${
                   confirmIntent.kind === "remove_member" ||
                   confirmIntent.kind === "delete_team"
                     ? "bg-red-600 hover:bg-red-500 text-white"
