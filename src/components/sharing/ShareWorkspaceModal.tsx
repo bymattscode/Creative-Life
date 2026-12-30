@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -165,17 +165,20 @@ function ShareWorkspaceModalBody({
       : (manageableTeams[0]?.id ?? null)
   );
 
-  // Create team form state
+  // Create team form state (Tela A)
   const [newTeamName, setNewTeamName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
   const [dataSource, setDataSource] = useState<TeamDataSource>("blank");
   const [newTeamModules, setNewTeamModules] = useState<ShareableModuleId[]>([
     "week",
     "content",
   ]);
   const [isCreatingTeam, setIsCreatingTeam] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
-  // Invite form state (Manage mode)
+  // Invite form state (Tela B)
   const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteEmailError, setInviteEmailError] = useState<string | null>(null);
   const [inviteRole, setInviteRole] =
     useState<Exclude<TeamRole, "owner">>("editor");
   const [inviteModules, setInviteModules] = useState<ShareableModuleId[]>(() =>
@@ -185,6 +188,7 @@ function ShareWorkspaceModalBody({
   );
   const [isInvitingEmail, setIsInvitingEmail] = useState(false);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);
 
   // Member actions & confirmations
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
@@ -275,12 +279,19 @@ function ShareWorkspaceModalBody({
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = newTeamName.trim();
-    if (!cleanName) {
+    if (isCreatingTeam) return;
+    if (teamsMigrationRequired) {
       setFeedback({
         type: "error",
-        text: "Informe um nome para o quadro de equipe.",
+        text: "Aplique a migration 0007 no Supabase antes de criar quadros de equipe.",
       });
+      return;
+    }
+
+    const cleanName = newTeamName.trim();
+    if (!cleanName) {
+      setNameError("Informe um nome para o quadro de equipe.");
+      nameInputRef.current?.focus();
       return;
     }
     if (newTeamModules.length === 0) {
@@ -291,6 +302,7 @@ function ShareWorkspaceModalBody({
       return;
     }
 
+    setNameError(null);
     setIsCreatingTeam(true);
     setFeedback(null);
     const res = await createTeamBoard({
@@ -320,16 +332,15 @@ function ShareWorkspaceModalBody({
 
   const handleInviteByEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!managedTeam) return;
+    if (!managedTeam || isInvitingEmail) return;
     const cleanEmail = inviteEmail.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setFeedback({
-        type: "error",
-        text: "Informe um endereço de e-mail válido.",
-      });
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      setInviteEmailError("Informe um endereço de e-mail válido.");
+      emailInputRef.current?.focus();
       return;
     }
 
+    setInviteEmailError(null);
     setIsInvitingEmail(true);
     setFeedback(null);
     const res = await inviteTeamMember(managedTeam.id, {
@@ -526,17 +537,15 @@ function ShareWorkspaceModalBody({
         <button
           type="button"
           onClick={handleParentModalClose}
-          className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           Cancelar
         </button>
         <button
           type="submit"
           form="create-team-board-form"
-          disabled={
-            isCreatingTeam || teamsMigrationRequired || !newTeamName.trim()
-          }
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          disabled={isCreatingTeam}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 py-2 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           {isCreatingTeam && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           <span>Criar quadro</span>
@@ -554,7 +563,7 @@ function ShareWorkspaceModalBody({
               nextStatus: isManagedTeamArchived ? "active" : "archived",
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           {isManagedTeamArchived ? (
             <>
@@ -578,7 +587,7 @@ function ShareWorkspaceModalBody({
               teamName: managedTeam.name,
             })
           }
-          className="inline-flex items-center gap-1.5 rounded-full border border-red-500/25 bg-red-500/[0.08] hover:bg-red-500/15 px-3.5 py-1.5 font-display text-xs font-semibold text-red-600 dark:text-red-400 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/15 transition-colors cursor-pointer"
         >
           <Trash2 className="h-3.5 w-3.5" />
           <span>Deletar quadro</span>
@@ -684,12 +693,13 @@ function ShareWorkspaceModalBody({
                       setMode("manage");
                       setSelectedTeamId(team.id);
                       setInviteModules([...team.myAllowedModules]);
+                      setInviteEmailError(null);
                       setFeedback(null);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                       isSelected
                         ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
-                        : "bg-black/[0.03] dark:bg-white/[0.04] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {team.status === "archived" ? (
@@ -706,12 +716,13 @@ function ShareWorkspaceModalBody({
                 type="button"
                 onClick={() => {
                   setMode("create");
+                  setNameError(null);
                   setFeedback(null);
                 }}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                   effectiveMode === "create"
                     ? "bg-black/[0.08] text-slate-900 border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
-                    : "bg-black/[0.03] hover:bg-black/[0.06] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <Plus className="h-3 w-3" />
@@ -727,7 +738,7 @@ function ShareWorkspaceModalBody({
                       switchTeam(managedTeam.id);
                       onClose();
                     }}
-                    className="ml-auto rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
+                    className="ml-auto rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
                   >
                     Abrir quadro
                   </button>
@@ -741,17 +752,18 @@ function ShareWorkspaceModalBody({
               className={`rounded-xl border px-3.5 py-2.5 text-xs ${
                 feedback.type === "error"
                   ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
-                  : "border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] text-[var(--text-primary)]"
+                  : "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--text-primary)]"
               }`}
             >
               {feedback.text}
             </div>
           )}
 
-          {/* TELA A: CREATE NEW ISOLATED TEAM BOARD */}
+          {/* TELA A: CREATE NEW ISOLATED TEAM BOARD (1:1 parity with Nova meta / Nova tarefa) */}
           {effectiveMode === "create" && (
             <form
               id="create-team-board-form"
+              noValidate
               onSubmit={handleCreateTeam}
               className="space-y-4"
             >
@@ -763,15 +775,27 @@ function ShareWorkspaceModalBody({
                   Nome do quadro
                 </label>
                 <input
+                  ref={nameInputRef}
                   id="team-board-name"
                   type="text"
-                  required
                   maxLength={80}
                   value={newTeamName}
-                  onChange={(e) => setNewTeamName(e.target.value)}
+                  onChange={(e) => {
+                    setNewTeamName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
                   placeholder="Nome da equipe ou projeto"
-                  className="cl-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  aria-invalid={Boolean(nameError)}
+                  className="cl-input w-full h-[42px] rounded-xl px-3.5 py-2.5 text-sm"
                 />
+                {nameError && (
+                  <p
+                    role="alert"
+                    className="mt-1.5 text-xs text-red-600 dark:text-red-400"
+                  >
+                    {nameError}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -781,17 +805,17 @@ function ShareWorkspaceModalBody({
                 <div
                   role="radiogroup"
                   aria-label="Origem dos dados do quadro"
-                  className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.03] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] p-1"
+                  className="flex flex-wrap gap-2"
                 >
                   <button
                     type="button"
                     role="radio"
                     aria-checked={dataSource === "blank"}
                     onClick={() => setDataSource("blank")}
-                    className={`rounded-lg px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                       dataSource === "blank"
-                        ? "bg-black/[0.08] text-slate-900 border border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
-                        : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     Quadro em branco
@@ -801,16 +825,16 @@ function ShareWorkspaceModalBody({
                     role="radio"
                     aria-checked={dataSource === "copy_personal"}
                     onClick={() => setDataSource("copy_personal")}
-                    className={`rounded-lg px-3 py-2 font-display text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                       dataSource === "copy_personal"
-                        ? "bg-black/[0.08] text-slate-900 border border-black/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
-                        : "border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                        : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     Copiar do meu espaço
                   </button>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)]">
+                <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
                   {dataSource === "blank"
                     ? "Inicia vazio, sem tarefas ou registros antigos."
                     : "Cria uma cópia independente das áreas marcadas, sem alterar seu espaço pessoal."}
@@ -819,14 +843,14 @@ function ShareWorkspaceModalBody({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[var(--text-secondary)]">
+                  <span className="block text-xs font-medium text-[var(--text-secondary)]">
                     Áreas do quadro
                   </span>
                   <span className="text-xs text-[var(--text-secondary)] tabular-nums">
                     {newTeamModules.length}/{SHAREABLE_MODULES.length}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="flex flex-wrap gap-2">
                   {SHAREABLE_MODULES.map((mod) => {
                     const active = newTeamModules.includes(mod);
                     const Icon = AREA_ICONS[mod];
@@ -836,21 +860,14 @@ function ShareWorkspaceModalBody({
                         type="button"
                         aria-pressed={active}
                         onClick={() => toggleCreateModule(mod)}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left font-display text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? "border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] text-[var(--text-primary)]"
-                            : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                            : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                         }`}
                       >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <Icon className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">
-                            {SHAREABLE_MODULE_LABELS[mod]}
-                          </span>
-                        </span>
-                        {active && (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
-                        )}
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span>{SHAREABLE_MODULE_LABELS[mod]}</span>
                       </button>
                     );
                   })}
@@ -859,56 +876,73 @@ function ShareWorkspaceModalBody({
             </form>
           )}
 
-          {/* TELA B: MANAGE TEAM BOARD & ROLE HIERARCHY */}
+          {/* TELA B: MANAGE TEAM BOARD & ROLE HIERARCHY (1:1 parity with Nova meta / Nova tarefa) */}
           {effectiveMode === "manage" && managedTeam && (
             <div className="space-y-5">
               {/* Compact Invite Section */}
               {!isManagedTeamArchived && (
                 <div className="space-y-3">
-                  <h3 className="font-display text-xs font-semibold text-[var(--text-secondary)]">
+                  <h3 className="block text-xs font-medium text-[var(--text-secondary)]">
                     Convidar
                   </h3>
 
                   <form
+                    noValidate
                     onSubmit={handleInviteByEmail}
-                    className="flex flex-col sm:flex-row sm:items-center gap-2"
+                    className="space-y-1.5"
                   >
-                    <div className="relative flex-1">
-                      <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                      <input
-                        type="email"
-                        value={inviteEmail}
-                        onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="email@exemplo.com"
-                        aria-label="E-mail do convidado"
-                        className="cl-input h-[34px] w-full rounded-xl pl-9 pr-3.5 text-xs"
-                      />
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div className="relative flex-1">
+                        <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-secondary)]" />
+                        <input
+                          ref={emailInputRef}
+                          type="email"
+                          value={inviteEmail}
+                          onChange={(e) => {
+                            setInviteEmail(e.target.value);
+                            if (inviteEmailError) setInviteEmailError(null);
+                          }}
+                          placeholder="email@exemplo.com"
+                          aria-label="E-mail do convidado"
+                          aria-invalid={Boolean(inviteEmailError)}
+                          className="cl-input w-full h-[42px] rounded-xl pl-10 pr-3.5 text-sm"
+                        />
+                      </div>
+
+                      <div className="sm:w-40">
+                        <GlassSelect
+                          value={resolvedInviteRole}
+                          ariaLabel="Cargo do convidado"
+                          onChange={(val) =>
+                            setInviteRole(val as Exclude<TeamRole, "owner">)
+                          }
+                          options={assignableRoles.map((role) => ({
+                            value: role,
+                            label: TEAM_ROLE_LABELS[role],
+                          }))}
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={isInvitingEmail}
+                        className="inline-flex h-[42px] items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-5 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                      >
+                        {isInvitingEmail && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        <span>Convidar</span>
+                      </button>
                     </div>
 
-                    <div className="sm:w-36">
-                      <GlassSelect
-                        size="sm"
-                        value={resolvedInviteRole}
-                        onChange={(val) =>
-                          setInviteRole(val as Exclude<TeamRole, "owner">)
-                        }
-                        options={assignableRoles.map((role) => ({
-                          value: role,
-                          label: TEAM_ROLE_LABELS[role],
-                        }))}
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={isInvitingEmail || !inviteEmail.trim()}
-                      className="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-4 font-display text-xs font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                    >
-                      {isInvitingEmail && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      )}
-                      <span>Convidar</span>
-                    </button>
+                    {inviteEmailError && (
+                      <p
+                        role="alert"
+                        className="text-xs text-red-600 dark:text-red-400"
+                      >
+                        {inviteEmailError}
+                      </p>
+                    )}
                   </form>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -919,21 +953,20 @@ function ShareWorkspaceModalBody({
                     >
                       {availableInviteModules.map((mod) => {
                         const active = resolvedInviteModules.includes(mod);
+                        const Icon = AREA_ICONS[mod];
                         return (
                           <button
                             key={mod}
                             type="button"
                             aria-pressed={active}
                             onClick={() => toggleInviteModule(mod)}
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-display text-xs font-semibold transition-colors cursor-pointer ${
                               active
-                                ? "border-lime-600/45 bg-lime-500/[0.07] dark:border-[#BEF264]/50 dark:bg-[#BEF264]/[0.06] text-[var(--text-primary)]"
-                                : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                                : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                             }`}
                           >
-                            {active && (
-                              <Check className="h-3 w-3 text-[var(--accent-lime-text)]" />
-                            )}
+                            <Icon className="h-3 w-3 shrink-0" />
                             <span>{SHAREABLE_MODULE_LABELS[mod]}</span>
                           </button>
                         );
@@ -944,14 +977,14 @@ function ShareWorkspaceModalBody({
                       type="button"
                       disabled={isGeneratingLink}
                       onClick={() => void handleGenerateInviteLink()}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3 py-1.5 font-display text-[11px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-3.5 py-1.5 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
                     >
                       {isGeneratingLink ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : copiedId === "link-invite" ? (
-                        <Check className="h-3 w-3 text-[var(--accent-lime-text)]" />
+                        <Check className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
                       ) : (
-                        <Link2 className="h-3 w-3" />
+                        <Link2 className="h-3.5 w-3.5" />
                       )}
                       <span>
                         {copiedId === "link-invite"
@@ -966,10 +999,10 @@ function ShareWorkspaceModalBody({
               {/* Clean Participants List (dividers, zero nested heavy boxes, zero redundant Ativo badge) */}
               <div className="space-y-2 border-t border-black/[0.06] dark:border-white/[0.06] pt-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-display text-xs font-semibold text-[var(--text-secondary)]">
+                  <h3 className="block text-xs font-medium text-[var(--text-secondary)]">
                     Participantes
                   </h3>
-                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                  <span className="text-xs text-[var(--text-secondary)] tabular-nums">
                     {managedTeam.members.length}
                   </span>
                 </div>
@@ -1059,11 +1092,12 @@ function ShareWorkspaceModalBody({
                           )}
 
                           {canManageThis ? (
-                            <div className="w-32">
+                            <div className="w-36">
                               <GlassSelect
                                 size="sm"
                                 value={member.role}
                                 disabled={isBusy}
+                                ariaLabel={`Cargo de ${displayName}`}
                                 onChange={(nextVal) =>
                                   void handleChangeMemberRole(
                                     managedTeam.id,
@@ -1098,7 +1132,7 @@ function ShareWorkspaceModalBody({
                               }
                               title={`Transferir propriedade para ${displayName}`}
                               aria-label={`Transferir propriedade para ${displayName}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               <Crown className="h-3.5 w-3.5" />
                             </button>
@@ -1118,7 +1152,7 @@ function ShareWorkspaceModalBody({
                               }
                               title={`Remover ${displayName}`}
                               aria-label={`Remover ${displayName}`}
-                              className="flex h-8 w-8 items-center justify-center rounded-full border border-red-500/20 bg-red-500/[0.08] hover:bg-red-500/15 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="flex h-8 w-8 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1174,7 +1208,7 @@ function ShareWorkspaceModalBody({
                 type="button"
                 disabled={isConfirmBusy}
                 onClick={() => setConfirmIntent(null)}
-                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Cancelar
               </button>
@@ -1183,7 +1217,7 @@ function ShareWorkspaceModalBody({
                 type="button"
                 disabled={isConfirmBusy}
                 onClick={() => void handleExecuteConfirm()}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-none ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-display text-xs font-bold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-none ${
                   confirmIntent.kind === "remove_member" ||
                   confirmIntent.kind === "delete_team"
                     ? "bg-red-600 hover:bg-red-500 text-white"

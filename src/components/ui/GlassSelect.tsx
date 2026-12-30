@@ -146,10 +146,10 @@ export function GlassSelect({
 
   const triggerVariantClass =
     variant === "pill"
-      ? "rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] hover:border-[var(--border-strong)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-primary)]"
+      ? "rounded-full border border-[var(--border-glass)] bg-[var(--surface-glass)] hover:border-[var(--border-strong)] px-3.5 py-2 font-display text-xs font-semibold text-[var(--text-primary)] focus:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
       : size === "sm"
-        ? "cl-input px-3 py-1.5 text-xs rounded-xl min-h-[34px]"
-        : "cl-input px-3.5 py-2.5 text-sm rounded-xl min-h-[42px]";
+        ? "border border-[var(--border-glass)] bg-[var(--surface-input)] hover:border-[var(--border-strong)] text-[var(--text-primary)] px-3 py-1.5 text-xs rounded-xl min-h-[34px] focus:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
+        : "border border-[var(--border-glass)] bg-[var(--surface-input)] hover:border-[var(--border-strong)] text-[var(--text-primary)] px-3.5 py-2.5 text-sm rounded-xl min-h-[42px] focus:outline-none focus-visible:border-[var(--border-strong)] focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]";
 
   const popover =
     typeof document !== "undefined"
@@ -210,7 +210,6 @@ export function GlassSelect({
                       onClick={() => {
                         onChange(opt.value);
                         setOpen(false);
-                        triggerRef.current?.focus();
                       }}
                       className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs sm:text-sm transition-colors cursor-pointer ${
                         isSelected
