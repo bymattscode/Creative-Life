@@ -6,15 +6,21 @@ import {
   jsonNoStore,
   verifySupabaseBearerUser,
 } from "@/lib/push/server";
+import { TEAM_ROLE_RANK, type TeamRole } from "@/lib/collaboration/roles";
 import {
   isValidInviteToken,
   isValidShareRole,
   type ShareRole,
 } from "@/lib/collaboration/types";
 import {
+  isMissingTableError,
   resolveUserDisplayProfiles,
   sanitizeAllowedModules,
 } from "@/lib/collaboration/server";
+import {
+  normalizeTeamRole,
+  normalizeTeamStatus,
+} from "@/lib/collaboration/team-server";
 
 export async function POST(
   request: Request,
@@ -65,6 +71,266 @@ export async function POST(
       );
     }
 
+    const callerEmail = auth.user.email?.trim().toLowerCase() ?? "";
+    const nowIso = new Date().toISOString();
+
+    // 1. Prioritize Team Workspace invites (public.team_members)
+    const { data: teamInvite, error: teamInviteErr } = await admin
+      .from("team_members")
+      .select(
+        "id, team_id, user_id, invited_email, role, allowed_modules, status"
+      )
+      .eq("invite_token", cleanToken)
+      .maybeSingle();
+
+    if (teamInviteErr && !isMissingTableError(teamInviteErr.code)) {
+      console.error("[Invite Accept POST] Falha ao buscar convite de equipe:", {
+        code: teamInviteErr.code,
+      });
+      return jsonNoStore(
+        { ok: false, error: "Não foi possível validar este convite." },
+        500
+      );
+    }
+
+    if (teamInvite) {
+      const { data: teamRow, error: teamErr } = await admin
+        .from("team_workspaces")
+        .select("id, name, owner_id, allowed_modules, status")
+        .eq("id", teamInvite.team_id)
+        .maybeSingle();
+
+      if (teamErr || !teamRow) {
+        return jsonNoStore(
+          { ok: false, error: "Quadro de equipe não encontrado." },
+          404
+        );
+      }
+
+      if (normalizeTeamStatus(teamRow.status) !== "active") {
+        return jsonNoStore(
+          {
+            ok: false,
+            error: "Este quadro foi arquivado e não aceita novos convites.",
+          },
+          410
+        );
+      }
+
+      if (teamRow.owner_id === auth.user.id) {
+        return jsonNoStore(
+          { ok: false, error: "Você já é o proprietário deste quadro." },
+          400
+        );
+      }
+
+      if (teamInvite.status === "revoked") {
+        return jsonNoStore(
+          { ok: false, error: "Este convite foi revogado." },
+          410
+        );
+      }
+
+      const teamAllowedSet = new Set(
+        sanitizeAllowedModules(teamRow.allowed_modules)
+      );
+      const inviteRoleRaw = normalizeTeamRole(teamInvite.role);
+      const inviteRole: TeamRole =
+        inviteRoleRaw === "owner" ? "admin" : inviteRoleRaw;
+      const inviteModules = sanitizeAllowedModules(
+        teamInvite.allowed_modules
+      ).filter((mod) => teamAllowedSet.has(mod));
+
+      if (teamInvite.status === "accepted") {
+        if (teamInvite.user_id === auth.user.id) {
+          return jsonNoStore(
+            {
+              ok: true,
+              alreadyAccepted: true,
+              inviteKind: "team",
+              teamId: teamRow.id,
+              teamName: teamRow.name,
+              role: inviteRole,
+              allowedModules: inviteModules,
+            },
+            200
+          );
+        }
+        return jsonNoStore(
+          {
+            ok: false,
+            error: "Este link de convite já foi utilizado por outra conta.",
+          },
+          409
+        );
+      }
+
+      if (teamInvite.invited_email) {
+        const expectedEmail = teamInvite.invited_email.trim().toLowerCase();
+        if (!callerEmail || callerEmail !== expectedEmail) {
+          return jsonNoStore(
+            {
+              ok: false,
+              error:
+                "Este convite foi enviado para outro endereço de e-mail. Entre com a conta convidada.",
+            },
+            403
+          );
+        }
+      }
+
+      // Check if caller already has an accepted membership in this team
+      const { data: existingAccepted } = await admin
+        .from("team_members")
+        .select("id, role, allowed_modules")
+        .eq("team_id", teamRow.id)
+        .eq("user_id", auth.user.id)
+        .eq("status", "accepted")
+        .maybeSingle();
+
+      if (existingAccepted) {
+        // Atomically consume pending invite BEFORE merging permissions
+        const { data: consumedRow, error: consumeErr } = await admin
+          .from("team_members")
+          .update({
+            status: "revoked",
+            updated_at: nowIso,
+          })
+          .eq("id", teamInvite.id)
+          .eq("status", "pending")
+          .select("id")
+          .maybeSingle();
+
+        if (consumeErr) {
+          console.error(
+            "[Invite Accept POST] Falha ao consumir convite de equipe:",
+            { code: consumeErr.code }
+          );
+          return jsonNoStore(
+            { ok: false, error: "Não foi possível processar este convite." },
+            500
+          );
+        }
+
+        if (!consumedRow) {
+          return jsonNoStore(
+            {
+              ok: false,
+              error: "Este convite não está mais disponível ou já foi aceito.",
+            },
+            409
+          );
+        }
+
+        const existingRole = normalizeTeamRole(existingAccepted.role);
+        const mergedRole: TeamRole =
+          TEAM_ROLE_RANK[existingRole] >= TEAM_ROLE_RANK[inviteRole]
+            ? existingRole
+            : inviteRole;
+        const mergedModules = sanitizeAllowedModules([
+          ...(Array.isArray(existingAccepted.allowed_modules)
+            ? existingAccepted.allowed_modules
+            : []),
+          ...inviteModules,
+        ]).filter((mod) => teamAllowedSet.has(mod));
+
+        const { error: mergeErr } = await admin
+          .from("team_members")
+          .update({
+            role: mergedRole,
+            allowed_modules: mergedModules,
+            updated_at: nowIso,
+          })
+          .eq("id", existingAccepted.id);
+
+        if (mergeErr) {
+          console.error(
+            "[Invite Accept POST] Falha ao mesclar permissões da equipe:",
+            { code: mergeErr.code }
+          );
+          return jsonNoStore(
+            { ok: false, error: "Não foi possível atualizar suas permissões." },
+            500
+          );
+        }
+
+        return jsonNoStore(
+          {
+            ok: true,
+            inviteKind: "team",
+            teamId: teamRow.id,
+            teamName: teamRow.name,
+            role: mergedRole,
+            allowedModules: mergedModules,
+          },
+          200
+        );
+      }
+
+      // Atomic status transition pending -> accepted
+      const { data: acceptedRow, error: acceptErr } = await admin
+        .from("team_members")
+        .update({
+          user_id: auth.user.id,
+          invited_email: callerEmail || teamInvite.invited_email,
+          status: "accepted",
+          updated_at: nowIso,
+        })
+        .eq("id", teamInvite.id)
+        .eq("status", "pending")
+        .select("id, role, allowed_modules")
+        .maybeSingle();
+
+      if (acceptErr) {
+        console.error(
+          "[Invite Accept POST] Falha ao aceitar convite de equipe:",
+          { code: acceptErr.code }
+        );
+        return jsonNoStore(
+          { ok: false, error: "Não foi possível aceitar o convite agora." },
+          500
+        );
+      }
+
+      if (!acceptedRow) {
+        return jsonNoStore(
+          {
+            ok: false,
+            error: "Este convite não está mais disponível ou já foi aceito.",
+          },
+          409
+        );
+      }
+
+      const profiles = await resolveUserDisplayProfiles(admin, [auth.user.id]);
+      const actorProfile = profiles.get(auth.user.id);
+
+      await admin.from("team_activity_log").insert({
+        team_id: teamRow.id,
+        actor_id: auth.user.id,
+        actor_name: actorProfile?.name ?? "Colaborador",
+        actor_avatar_url: actorProfile?.avatarUrl ?? null,
+        module: "workspace",
+        action: "joined",
+        entity_title: "entrou no quadro de equipe",
+        entry_type: "log",
+        created_at: nowIso,
+      });
+
+      return jsonNoStore(
+        {
+          ok: true,
+          inviteKind: "team",
+          teamId: teamRow.id,
+          teamName: teamRow.name,
+          role: inviteRole,
+          allowedModules: inviteModules,
+        },
+        200
+      );
+    }
+
+    // 2. Fallback to legacy workspace_shares invites
     const { data: share, error: findError } = await admin
       .from("workspace_shares")
       .select(
@@ -108,18 +374,21 @@ export async function POST(
       share.owner_id,
       auth.user.id,
     ]);
-    const ownerName = profiles.get(share.owner_id)?.name ?? "Espaço compartilhado";
+    const ownerName =
+      profiles.get(share.owner_id)?.name ?? "Espaço compartilhado";
     const actorName = profiles.get(auth.user.id)?.name ?? "Colaborador";
-    const role: ShareRole = isValidShareRole(share.role) ? share.role : "viewer";
+    const role: ShareRole = isValidShareRole(share.role)
+      ? share.role
+      : "viewer";
     const allowedModules = sanitizeAllowedModules(share.allowed_modules);
 
-    // Idempotent accept if this same user already accepted this invite
     if (share.status === "accepted") {
       if (share.member_id === auth.user.id) {
         return jsonNoStore(
           {
             ok: true,
             alreadyAccepted: true,
+            inviteKind: "legacy",
             ownerId: share.owner_id,
             ownerName,
             role,
@@ -137,8 +406,6 @@ export async function POST(
       );
     }
 
-    // Enforce email restriction when invite was sent to a specific email
-    const callerEmail = auth.user.email?.trim().toLowerCase() ?? "";
     if (share.member_email) {
       const expectedEmail = share.member_email.trim().toLowerCase();
       if (!callerEmail || callerEmail !== expectedEmail) {
@@ -153,9 +420,6 @@ export async function POST(
       }
     }
 
-    const nowIso = new Date().toISOString();
-
-    // Check if caller already has another accepted share for this same owner
     const { data: existingAccepted } = await admin
       .from("workspace_shares")
       .select("id, role, allowed_modules")
@@ -165,7 +429,6 @@ export async function POST(
       .maybeSingle();
 
     if (existingAccepted) {
-      // Atomically consume pending invite BEFORE mutating existingAccepted
       const { data: consumedRow, error: consumeErr } = await admin
         .from("workspace_shares")
         .update({
@@ -230,6 +493,7 @@ export async function POST(
       return jsonNoStore(
         {
           ok: true,
+          inviteKind: "legacy",
           ownerId: share.owner_id,
           ownerName,
           role: mergedRole,
@@ -239,7 +503,6 @@ export async function POST(
       );
     }
 
-    // Atomic status transition pending -> accepted (prevents race/double redemption)
     const { data: acceptedRow, error: acceptError } = await admin
       .from("workspace_shares")
       .update({
@@ -273,7 +536,6 @@ export async function POST(
       );
     }
 
-    // Best-effort log entry in workspace_activity_log
     await admin.from("workspace_activity_log").insert({
       workspace_owner_id: share.owner_id,
       actor_id: auth.user.id,
@@ -287,6 +549,7 @@ export async function POST(
     return jsonNoStore(
       {
         ok: true,
+        inviteKind: "legacy",
         ownerId: share.owner_id,
         ownerName,
         role,

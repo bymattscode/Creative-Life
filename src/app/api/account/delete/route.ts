@@ -337,6 +337,31 @@ export async function DELETE(request: Request) {
         .delete()
         .eq("actor_id", verifiedUser.id);
 
+      // Clean up isolated team workspaces, memberships, pending invites and activity logs
+      // (gracefully ignores 42P01/PGRST205 if migration 0007 is not yet applied)
+      await adminClient
+        .from("team_workspaces")
+        .delete()
+        .eq("owner_id", verifiedUser.id);
+
+      await adminClient
+        .from("team_members")
+        .delete()
+        .eq("user_id", verifiedUser.id);
+
+      if (normalizedVerifiedEmail) {
+        await adminClient
+          .from("team_members")
+          .delete()
+          .eq("invited_email", normalizedVerifiedEmail)
+          .is("user_id", null);
+      }
+
+      await adminClient
+        .from("team_activity_log")
+        .delete()
+        .eq("actor_id", verifiedUser.id);
+
       const { error: workspaceError } = await adminClient
         .from("user_workspace")
         .delete()

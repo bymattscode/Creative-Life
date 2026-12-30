@@ -6,6 +6,7 @@ import { History, RefreshCw } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { getAssigneeFirstName } from "@/components/sharing/AssigneePicker";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
   SHAREABLE_MODULE_LABELS,
   type ActivityAction,
@@ -21,14 +22,6 @@ const ACTION_VERBS: Record<ActivityAction, string> = {
   joined: "entrou no espaço",
   commented: "comentou em",
 };
-
-function getInitials(name: string): string {
-  const clean = name.trim();
-  if (!clean) return "CL";
-  const parts = clean.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 function formatRelativeTime(iso: string): string {
   const timestamp = Date.parse(iso);
@@ -48,14 +41,14 @@ function formatRelativeTime(iso: string): string {
 }
 
 function getModuleLabel(mod: ShareableModuleId | "workspace"): string {
-  if (mod === "workspace") return "Espaço";
+  if (mod === "workspace") return "Quadro";
   return SHAREABLE_MODULE_LABELS[mod] ?? mod;
 }
 
 export function RecentActivityPopover() {
   const { user } = useAuth();
   const {
-    hasCollaborators,
+    isCollaborativeSpace,
     activityEntries,
     activityActors,
     isActivityLoading,
@@ -68,21 +61,32 @@ export function RecentActivityPopover() {
   const currentUserId = user?.id ?? null;
 
   const filterActors = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, { name: string; avatarUrl: string | null }>();
     for (const actor of activityActors) {
       if (actor.id && !map.has(actor.id)) {
-        map.set(actor.id, actor.name);
+        map.set(actor.id, {
+          name: actor.name,
+          avatarUrl: actor.avatarUrl ?? null,
+        });
       }
     }
     for (const entry of activityEntries) {
-      if (entry.actorId && !map.has(entry.actorId)) {
-        map.set(entry.actorId, entry.actorName);
+      if (!entry.actorId) continue;
+      const existing = map.get(entry.actorId);
+      if (!existing) {
+        map.set(entry.actorId, {
+          name: entry.actorName,
+          avatarUrl: entry.actorAvatarUrl ?? null,
+        });
+      } else if (!existing.avatarUrl && entry.actorAvatarUrl) {
+        existing.avatarUrl = entry.actorAvatarUrl;
       }
     }
-    const list = Array.from(map.entries()).map(([id, name]) => ({
+    const list = Array.from(map.entries()).map(([id, info]) => ({
       id,
-      label: id === currentUserId ? "Você" : getAssigneeFirstName(name),
-      fullName: name,
+      label: id === currentUserId ? "Você" : getAssigneeFirstName(info.name),
+      fullName: info.name,
+      avatarUrl: info.avatarUrl,
     }));
     list.sort((a, b) => {
       if (a.id === currentUserId) return -1;
@@ -132,7 +136,7 @@ export function RecentActivityPopover() {
     };
   }, [open]);
 
-  if (!hasCollaborators) {
+  if (!isCollaborativeSpace) {
     return null;
   }
 
@@ -219,13 +223,18 @@ export function RecentActivityPopover() {
                       onClick={() =>
                         setActorFilter(active ? "all" : actor.id)
                       }
-                      className={`shrink-0 rounded-full border px-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border pl-1 pr-2.5 py-0.5 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                         active
                           ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
                           : "border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      {actor.label}
+                      <UserAvatar
+                        name={actor.fullName}
+                        avatarUrl={actor.avatarUrl}
+                        size="2xs"
+                      />
+                      <span>{actor.label}</span>
                     </button>
                   );
                 })}
@@ -251,9 +260,12 @@ export function RecentActivityPopover() {
                       key={entry.id}
                       className="flex items-start gap-2.5 rounded-xl px-2 py-2 hover:bg-[var(--surface-hover)] transition-colors"
                     >
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] font-display text-[10px] font-bold text-[var(--text-primary)]">
-                        {getInitials(entry.actorName)}
-                      </span>
+                      <UserAvatar
+                        name={entry.actorName}
+                        avatarUrl={entry.actorAvatarUrl}
+                        size="sm"
+                        className="mt-0.5"
+                      />
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-xs leading-snug text-[var(--text-primary)]">
                           <strong className="font-semibold">

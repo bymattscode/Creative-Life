@@ -163,6 +163,36 @@ function safeOptionalString(raw: unknown, maxLen = 10000): string | undefined {
 }
 
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
+const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+function safeOptionalPublicAvatarUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return undefined;
+    if (parsed.username || parsed.password) return undefined;
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      !hostname ||
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname === "[::1]" ||
+      hostname.startsWith("[") ||
+      hostname.includes(":") ||
+      IPV4_LITERAL_RE.test(hostname) ||
+      !hostname.includes(".")
+    ) {
+      return undefined;
+    }
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
 
 function safeOptionalAuthorName(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -203,8 +233,9 @@ function sanitizeAssignees(raw: unknown): CollaborativeAssignee[] | undefined {
     if (seen.has(id)) continue;
     const name = safeOptionalAuthorName(item.name);
     if (!name) continue;
+    const avatarUrl = safeOptionalPublicAvatarUrl(item.avatarUrl);
     seen.add(id);
-    result.push({ id, name });
+    result.push(avatarUrl ? { id, name, avatarUrl } : { id, name });
   }
 
   return result.length > 0 ? result : undefined;
@@ -247,6 +278,7 @@ function sanitizeActivityHistory(
     if (!rawActorId || FORBIDDEN_KEYS.has(rawActorId)) continue;
 
     const actorName = safeOptionalAuthorName(item.actorName) ?? "Colaborador";
+    const actorAvatarUrl = safeOptionalPublicAvatarUrl(item.actorAvatarUrl);
     const id = safeId(item.id, "act", idx).slice(0, 80);
     if (seenIds.has(id)) continue;
     seenIds.add(id);
@@ -255,6 +287,7 @@ function sanitizeActivityHistory(
       id,
       actorId: rawActorId,
       actorName,
+      ...(actorAvatarUrl ? { actorAvatarUrl } : {}),
       entryType,
       message: rawMessage,
       createdAt,

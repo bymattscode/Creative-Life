@@ -25,14 +25,30 @@ import {
   markPushPromptDismissed,
   unsubscribeBrowserPush,
 } from "@/lib/push/client";
-import { useWorkspaceCollaboration } from "@/hooks/useWorkspaceCollaboration";
 import {
+  useWorkspaceCollaboration,
+  type CreateTeamActionResult,
+  type CreateTeamBoardInput,
+  type EmptyTeamDecision,
+  type EvictionNotice,
+  type InviteTeamMemberInput,
+  type InviteTeamMemberResult,
+  type RemoveTeamMemberResult,
+  type TeamActionResult,
+  type UpdateTeamBoardPatch,
+  type UpdateTeamMemberPatch,
+} from "@/hooks/useWorkspaceCollaboration";
+import { type TeamRole } from "@/lib/collaboration/roles";
+import {
+  sanitizePublicAvatarUrl,
   type ActivityLogEntry,
   type ActorSummary,
   type OnlinePeer,
   type PendingInviteForMe,
+  type PendingTeamInviteForMe,
   type ShareableModuleId,
   type SharedWorkspaceSummary,
+  type TeamWorkspaceSummary,
   type WorkspaceParticipant,
   type WorkspaceShareItem,
 } from "@/lib/collaboration/types";
@@ -122,7 +138,8 @@ function sanitizeAssigneesInput(
     const name = item?.name?.trim().slice(0, 80) ?? "";
     if (!id || !name || seen.has(id)) continue;
     seen.add(id);
-    cleaned.push({ id, name });
+    const avatarUrl = sanitizePublicAvatarUrl(item.avatarUrl) ?? undefined;
+    cleaned.push(avatarUrl ? { id, name, avatarUrl } : { id, name });
   }
   return cleaned.length > 0 ? cleaned : undefined;
 }
@@ -185,6 +202,48 @@ export interface CreativeLifeContextValue {
   setActiveModule: (module: ModuleId) => void;
   allowedModules: ModuleId[];
   currentActorName: string;
+  activeTeams: TeamWorkspaceSummary[];
+  archivedTeams: TeamWorkspaceSummary[];
+  pendingTeamInvites: PendingTeamInviteForMe[];
+  teamsMigrationRequired: boolean;
+  teamsLoaded: boolean;
+  refreshTeams: () => Promise<void>;
+  activeTeamId: string | null;
+  activeTeam: TeamWorkspaceSummary | null;
+  switchTeam: (teamId: string | null) => void;
+  isViewingTeam: boolean;
+  isTeamArchived: boolean;
+  activeTeamRole: TeamRole;
+  hasAnyTeams: boolean;
+  evictionNotice: EvictionNotice | null;
+  clearEvictionNotice: () => void;
+  emptyTeamDecision: EmptyTeamDecision | null;
+  clearEmptyTeamDecision: () => void;
+  createTeamBoard: (
+    input: CreateTeamBoardInput
+  ) => Promise<CreateTeamActionResult>;
+  updateTeamBoard: (
+    teamId: string,
+    patch: UpdateTeamBoardPatch
+  ) => Promise<TeamActionResult>;
+  deleteTeamBoard: (teamId: string) => Promise<TeamActionResult>;
+  inviteTeamMember: (
+    teamId: string,
+    input: InviteTeamMemberInput
+  ) => Promise<InviteTeamMemberResult>;
+  updateTeamMember: (
+    teamId: string,
+    memberId: string,
+    patch: UpdateTeamMemberPatch
+  ) => Promise<TeamActionResult>;
+  removeTeamMember: (
+    teamId: string,
+    memberId: string
+  ) => Promise<RemoveTeamMemberResult>;
+  transferTeamOwnership: (
+    teamId: string,
+    targetUserId: string
+  ) => Promise<TeamActionResult>;
   myShares: WorkspaceShareItem[];
   sharedWithMe: SharedWorkspaceSummary[];
   pendingInvitesForMe: PendingInviteForMe[];
@@ -419,6 +478,7 @@ export function CreativeLifeProvider({
   const isAuthLoading = sandboxMode ? false : auth.isAuthLoading;
   const authDisplayName = sandboxMode ? null : auth.authDisplayName;
   const authEmail = sandboxMode ? null : auth.authEmail;
+  const authAvatarUrl = sandboxMode ? null : auth.authAvatarUrl;
   const userId = sandboxMode ? null : (auth.user?.id ?? null);
 
   const [state, setState] = useState<AppState>(SSR_FALLBACK_STATE);
@@ -456,13 +516,15 @@ export function CreativeLifeProvider({
   const activeUserIdRef = useRef<string | null>(userId);
   const syncRequestIdRef = useRef(0);
   const remotePullTimerRef = useRef<number | null>(null);
-  const sharedOwnerIdRef = useRef<string | null>(null);
+  const activeTeamIdRef = useRef<string | null>(null);
   const isReadOnlyRef = useRef(false);
-  const hasCollaboratorsRef = useRef(false);
-  const broadcastUpdatedRef = useRef<(ownerId: string) => void>(() => {});
+  const broadcastUpdatedRef = useRef<(teamId: string) => void>(() => {});
+  const handleTeamAccessRevokedRef = useRef<
+    (teamId: string, teamName?: string) => void
+  >(() => {});
 
-  const handleRemoteWorkspaceUpdate = useCallback(
-    (remoteOwnerId: string) => {
+  const handleRemoteTeamUpdate = useCallback(
+    (remoteTeamId: string) => {
       if (
         sandboxMode ||
         !isSupabaseEnabled ||
@@ -498,79 +560,56 @@ export function CreativeLifeProvider({
         }
         lastRemotePullAtRef.current = Date.now();
 
-        const currentSharedOwner = sharedOwnerIdRef.current;
+        const currentTeamId = activeTeamIdRef.current;
         const seq = syncRequestIdRef.current;
 
-        if (currentSharedOwner && currentSharedOwner === remoteOwnerId) {
-          if (!supabase) return;
-          void supabase.auth.getSession().then(async ({ data }) => {
-            const token = data.session?.access_token;
-            if (!token || syncRequestIdRef.current !== seq) return;
-            try {
-              const res = await fetch(
-                `/api/workspace/shared/${encodeURIComponent(currentSharedOwner)}`,
-                {
-                  method: "GET",
-                  headers: { Authorization: `Bearer ${token}` },
-                  cache: "no-store",
-                }
-              );
-              if (!res.ok || syncRequestIdRef.current !== seq) return;
-              const payload = (await res.json().catch(() => null)) as {
-                ok?: boolean;
-                state?: unknown;
-                updatedAt?: string | null;
-              } | null;
-              if (!payload?.ok || !payload.state) return;
-              if (
-                isDirtyRef.current ||
-                debounceTimerRef.current !== null ||
-                sharedOwnerIdRef.current !== currentSharedOwner
-              ) {
-                return;
-              }
-              const migrated = migrateState(payload.state);
-              lastPersistedSeqRef.current = userMutationSeqRef.current;
-              if (payload.updatedAt) {
-                lastCloudUpdatedAtRef.current = payload.updatedAt;
-                setLastSyncedAt(payload.updatedAt);
-              }
-              setState(migrated);
-              setSyncStatus("synced");
-            } catch {
-              // Ignore transient pull error
-            }
-          });
+        if (!currentTeamId || currentTeamId !== remoteTeamId || !supabase) {
           return;
         }
 
-        if (!currentSharedOwner && remoteOwnerId === userId) {
-          void fetchCloudWorkspace(userId).then((cloud) => {
+        void supabase.auth.getSession().then(async ({ data }) => {
+          const token = data.session?.access_token;
+          if (!token || syncRequestIdRef.current !== seq) return;
+          try {
+            const res = await fetch(
+              `/api/teams/${encodeURIComponent(currentTeamId)}/workspace`,
+              {
+                method: "GET",
+                headers: { Authorization: `Bearer ${token}` },
+                cache: "no-store",
+              }
+            );
+            if (syncRequestIdRef.current !== seq) return;
+            if (res.status === 403 || res.status === 404) {
+              handleTeamAccessRevokedRef.current(currentTeamId);
+              return;
+            }
+            if (!res.ok) return;
+            const payload = (await res.json().catch(() => null)) as {
+              ok?: boolean;
+              state?: unknown;
+              updatedAt?: string | null;
+            } | null;
+            if (!payload?.ok || !payload.state) return;
             if (
-              syncRequestIdRef.current !== seq ||
-              activeUserIdRef.current !== userId ||
-              sharedOwnerIdRef.current !== null ||
               isDirtyRef.current ||
-              debounceTimerRef.current !== null
+              debounceTimerRef.current !== null ||
+              activeTeamIdRef.current !== currentTeamId
             ) {
               return;
             }
-            if (cloud.error || !cloud.state) return;
-            if (
-              cloud.updatedAt &&
-              lastCloudUpdatedAtRef.current &&
-              cloud.updatedAt <= lastCloudUpdatedAtRef.current
-            ) {
-              return;
-            }
+            const migrated = migrateState(payload.state);
             lastPersistedSeqRef.current = userMutationSeqRef.current;
-            lastCloudUpdatedAtRef.current = cloud.updatedAt;
-            saveStateForKey(cloud.state, getUserStorageKey(userId));
-            setState(cloud.state);
-            setLastSyncedAt(cloud.updatedAt);
+            if (payload.updatedAt) {
+              lastCloudUpdatedAtRef.current = payload.updatedAt;
+              setLastSyncedAt(payload.updatedAt);
+            }
+            setState(migrated);
             setSyncStatus("synced");
-          });
-        }
+          } catch {
+            // Ignore transient pull error
+          }
+        });
       }, delayMs);
     },
     [sandboxMode, isSupabaseEnabled, userId]
@@ -594,12 +633,49 @@ export function CreativeLifeProvider({
     userId,
     profileName: state.profile.name,
     authActorName,
+    authAvatarUrl,
     activeModule: activeModuleState,
-    onRemoteWorkspaceUpdate: handleRemoteWorkspaceUpdate,
+    onRemoteTeamUpdate: handleRemoteTeamUpdate,
   });
 
   const {
     resolvedActorName,
+    activeTeams,
+    archivedTeams,
+    pendingTeamInvites,
+    teamsMigrationRequired,
+    teamsLoaded,
+    refreshTeams,
+    activeTeamId,
+    activeTeam,
+    switchTeam,
+    isViewingTeam,
+    isTeamArchived,
+    activeTeamRole,
+    isReadOnly,
+    hasAnyTeams,
+    isCollaborativeSpace,
+    evictionNotice,
+    clearEvictionNotice,
+    emptyTeamDecision,
+    clearEmptyTeamDecision,
+    handleTeamAccessRevoked,
+    getParticipantsForModule,
+    onlinePeers,
+    activityEntries,
+    actorDailyCounts,
+    activityActors,
+    isActivityLoading,
+    refreshActivity,
+    logActivity,
+    broadcastTeamUpdated,
+    createTeamBoard,
+    updateTeamBoard,
+    deleteTeamBoard,
+    inviteTeamMember,
+    updateTeamMember,
+    removeTeamMember,
+    transferTeamOwnership,
     myShares,
     sharedWithMe,
     pendingInvitesForMe,
@@ -610,28 +686,17 @@ export function CreativeLifeProvider({
     activeSharedWorkspace,
     isViewingSharedWorkspace,
     activeShareRole,
-    isReadOnly,
     hasSharedSpaces,
     hasCollaborators,
-    isCollaborativeSpace,
-    getParticipantsForModule,
-    onlinePeers,
-    activityEntries,
-    actorDailyCounts,
-    activityActors,
-    isActivityLoading,
-    refreshActivity,
-    logActivity,
-    broadcastWorkspaceUpdated,
   } = collaboration;
 
-  const activeSharedWorkspaceRef = useRef<SharedWorkspaceSummary | null>(null);
+  const activeTeamRef = useRef<TeamWorkspaceSummary | null>(null);
   const authDisplayNameRef = useRef<string | null>(authDisplayName);
 
   useEffect(() => {
-    activeSharedWorkspaceRef.current = activeSharedWorkspace;
-    sharedOwnerIdRef.current = activeSharedWorkspace?.ownerId ?? null;
-  }, [activeSharedWorkspace]);
+    activeTeamRef.current = activeTeam;
+    activeTeamIdRef.current = activeTeam?.id ?? null;
+  }, [activeTeam]);
 
   useEffect(() => {
     authDisplayNameRef.current = authDisplayName;
@@ -642,15 +707,15 @@ export function CreativeLifeProvider({
   }, [isReadOnly]);
 
   useEffect(() => {
-    hasCollaboratorsRef.current = hasCollaborators;
-  }, [hasCollaborators]);
+    broadcastUpdatedRef.current = broadcastTeamUpdated;
+  }, [broadcastTeamUpdated]);
 
   useEffect(() => {
-    broadcastUpdatedRef.current = broadcastWorkspaceUpdated;
-  }, [broadcastWorkspaceUpdated]);
+    handleTeamAccessRevokedRef.current = handleTeamAccessRevoked;
+  }, [handleTeamAccessRevoked]);
 
-  const sharedModulesSignature = activeSharedWorkspace
-    ? activeSharedWorkspace.allowedModules.join(",")
+  const teamModulesSignature = activeTeam
+    ? activeTeam.myAllowedModules.join(",")
     : "";
 
   const targetHydrationKey = sandboxMode
@@ -660,8 +725,8 @@ export function CreativeLifeProvider({
         ? null
         : !userId
           ? "signed-out"
-          : activeSharedWorkspace
-            ? `shared:${activeSharedWorkspace.ownerId}:${activeSharedWorkspace.role}:${sharedModulesSignature}`
+          : activeTeam
+            ? `team:${activeTeam.id}:${activeTeam.status}:${activeTeam.myRole}:${teamModulesSignature}`
             : userId
       : "local";
 
@@ -730,10 +795,10 @@ export function CreativeLifeProvider({
     async (
       targetUserId: string,
       snapshot: AppState,
-      sharedOwnerId?: string | null
+      teamId?: string | null
     ): Promise<boolean> => {
       if (sandboxMode || !isSupabaseEnabled || !targetUserId) return false;
-      if (sharedOwnerId && isReadOnlyRef.current) return false;
+      if (teamId && isReadOnlyRef.current) return false;
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         isDirtyRef.current = true;
@@ -744,7 +809,7 @@ export function CreativeLifeProvider({
       const requestId = ++syncRequestIdRef.current;
       setSyncStatus("saving");
 
-      if (sharedOwnerId) {
+      if (teamId) {
         if (!supabase) {
           isDirtyRef.current = true;
           setSyncStatus("offline");
@@ -757,14 +822,14 @@ export function CreativeLifeProvider({
           if (
             !session?.access_token ||
             activeUserIdRef.current !== targetUserId ||
-            sharedOwnerIdRef.current !== sharedOwnerId ||
+            activeTeamIdRef.current !== teamId ||
             syncRequestIdRef.current !== requestId
           ) {
             return false;
           }
 
           const res = await fetch(
-            `/api/workspace/shared/${encodeURIComponent(sharedOwnerId)}`,
+            `/api/teams/${encodeURIComponent(teamId)}/workspace`,
             {
               method: "PUT",
               headers: {
@@ -777,9 +842,15 @@ export function CreativeLifeProvider({
 
           if (
             activeUserIdRef.current !== targetUserId ||
-            sharedOwnerIdRef.current !== sharedOwnerId ||
+            activeTeamIdRef.current !== teamId ||
             syncRequestIdRef.current !== requestId
           ) {
+            return false;
+          }
+
+          if (res.status === 403 || res.status === 404) {
+            isDirtyRef.current = false;
+            handleTeamAccessRevokedRef.current(teamId);
             return false;
           }
 
@@ -801,7 +872,7 @@ export function CreativeLifeProvider({
             setLastSyncedAt(payload.updatedAt);
           }
           setSyncStatus("synced");
-          broadcastUpdatedRef.current(sharedOwnerId);
+          broadcastUpdatedRef.current(teamId);
           return true;
         } catch {
           isDirtyRef.current = true;
@@ -810,11 +881,12 @@ export function CreativeLifeProvider({
         }
       }
 
+      // Personal Meu Espaco: strictly isolated in public.user_workspace
       const result = await upsertCloudWorkspace(targetUserId, snapshot);
 
       if (
         activeUserIdRef.current !== targetUserId ||
-        sharedOwnerIdRef.current !== null ||
+        activeTeamIdRef.current !== null ||
         syncRequestIdRef.current !== requestId
       ) {
         return false;
@@ -831,9 +903,6 @@ export function CreativeLifeProvider({
       lastCloudUpdatedAtRef.current = result.updatedAt;
       setLastSyncedAt(result.updatedAt);
       setSyncStatus("synced");
-      if (hasCollaboratorsRef.current) {
-        broadcastUpdatedRef.current(targetUserId);
-      }
       return true;
     },
     [isSupabaseEnabled, sandboxMode]
@@ -845,7 +914,7 @@ export function CreativeLifeProvider({
     return flushCloudSync(
       userId,
       latestStateRef.current,
-      sharedOwnerIdRef.current
+      activeTeamIdRef.current
     );
   }, [
     sandboxMode,
@@ -963,8 +1032,8 @@ export function CreativeLifeProvider({
         return;
       }
 
-      const currentSharedWorkspace = activeSharedWorkspaceRef.current;
-      if (currentSharedWorkspace && isSupabaseEnabled && userId && supabase) {
+      const currentTeam = activeTeamRef.current;
+      if (currentTeam && isSupabaseEnabled && userId && supabase) {
         const now = new Date();
         try {
           const {
@@ -982,7 +1051,7 @@ export function CreativeLifeProvider({
           }
 
           const res = await fetch(
-            `/api/workspace/shared/${encodeURIComponent(currentSharedWorkspace.ownerId)}`,
+            `/api/teams/${encodeURIComponent(currentTeam.id)}/workspace`,
             {
               method: "GET",
               headers: { Authorization: `Bearer ${token}` },
@@ -993,7 +1062,10 @@ export function CreativeLifeProvider({
 
           if (!res.ok) {
             if (res.status === 403 || res.status === 404) {
-              void refreshShares();
+              handleTeamAccessRevokedRef.current(
+                currentTeam.id,
+                currentTeam.name
+              );
             }
             setCurrentDate(now);
             setTodayKey(toDateKey(now));
@@ -1010,7 +1082,7 @@ export function CreativeLifeProvider({
           } | null;
           if (cancelled) return;
 
-          const resolvedShared = payload?.state
+          const resolvedTeamState = payload?.state
             ? migrateState(payload.state)
             : createEmptyState(now);
 
@@ -1019,13 +1091,13 @@ export function CreativeLifeProvider({
           lastCloudUpdatedAtRef.current = payload?.updatedAt ?? null;
           setCurrentDate(now);
           setTodayKey(toDateKey(now));
-          setState(resolvedShared);
+          setState(resolvedTeamState);
           setActiveModuleState((prevMod) =>
-            currentSharedWorkspace.allowedModules.includes(
-              prevMod as (typeof currentSharedWorkspace.allowedModules)[number]
+            currentTeam.myAllowedModules.includes(
+              prevMod as (typeof currentTeam.myAllowedModules)[number]
             )
               ? prevMod
-              : (currentSharedWorkspace.allowedModules[0] ?? "week")
+              : (currentTeam.myAllowedModules[0] ?? "week")
           );
           setSyncStatus("synced");
           setLastSyncedAt(payload?.updatedAt ?? null);
@@ -1159,11 +1231,10 @@ export function CreativeLifeProvider({
     targetHydrationKey,
     isSupabaseEnabled,
     userId,
-    refreshShares,
     cancelPendingCloudSync,
   ]);
 
-  // Persist immediately to localStorage (own space only) + debounced cloud upsert
+  // Persist immediately to localStorage (Meu Espaco only) + debounced cloud upsert
   useEffect(() => {
     if (sandboxMode) return;
     if (!isHydrated || userMutationSeqRef.current <= lastPersistedSeqRef.current) {
@@ -1174,10 +1245,10 @@ export function CreativeLifeProvider({
 
     lastPersistedSeqRef.current = userMutationSeqRef.current;
 
-    const sharedOwnerId = activeSharedWorkspace?.ownerId ?? null;
+    const currentTeamId = activeTeam?.id ?? null;
 
-    // Never overwrite personal localStorage with a collaborator's shared space
-    if (!sharedOwnerId) {
+    // Never overwrite personal localStorage with a Team Workspace snapshot
+    if (!currentTeamId) {
       const storageKey = userId
         ? getUserStorageKey(userId)
         : DEFAULT_STORAGE_KEY;
@@ -1189,10 +1260,10 @@ export function CreativeLifeProvider({
     isDirtyRef.current = true;
     cancelPendingCloudSync();
 
-    const debounceMs = sharedOwnerId ? 600 : 800;
+    const debounceMs = currentTeamId ? 600 : 800;
     debounceTimerRef.current = window.setTimeout(() => {
       debounceTimerRef.current = null;
-      void flushCloudSync(userId, latestStateRef.current, sharedOwnerId);
+      void flushCloudSync(userId, latestStateRef.current, currentTeamId);
     }, debounceMs);
   }, [
     sandboxMode,
@@ -1201,7 +1272,7 @@ export function CreativeLifeProvider({
     isSupabaseEnabled,
     userId,
     isReadOnly,
-    activeSharedWorkspace?.ownerId,
+    activeTeam?.id,
     cancelPendingCloudSync,
     flushCloudSync,
   ]);
@@ -1227,7 +1298,7 @@ export function CreativeLifeProvider({
         void flushCloudSync(
           userId,
           latestStateRef.current,
-          sharedOwnerIdRef.current
+          activeTeamIdRef.current
         );
       } else {
         setSyncStatus("synced");
@@ -1290,26 +1361,30 @@ export function CreativeLifeProvider({
       }
 
       const mutationSeq = syncRequestIdRef.current;
-      const currentSharedOwner = sharedOwnerIdRef.current;
+      const currentTeamId = activeTeamIdRef.current;
 
-      if (currentSharedOwner) {
+      if (currentTeamId) {
         if (!supabase) return;
         void supabase.auth.getSession().then(async ({ data }) => {
           const token = data.session?.access_token;
           if (!token || syncRequestIdRef.current !== mutationSeq) return;
           try {
             const res = await fetch(
-              `/api/workspace/shared/${encodeURIComponent(currentSharedOwner)}`,
+              `/api/teams/${encodeURIComponent(currentTeamId)}/workspace`,
               {
                 method: "GET",
                 headers: { Authorization: `Bearer ${token}` },
                 cache: "no-store",
               }
             );
+            if (syncRequestIdRef.current !== mutationSeq) return;
+            if (res.status === 403 || res.status === 404) {
+              handleTeamAccessRevokedRef.current(currentTeamId);
+              return;
+            }
             if (
               !res.ok ||
-              syncRequestIdRef.current !== mutationSeq ||
-              sharedOwnerIdRef.current !== currentSharedOwner ||
+              activeTeamIdRef.current !== currentTeamId ||
               isDirtyRef.current ||
               debounceTimerRef.current !== null
             ) {
@@ -1346,6 +1421,7 @@ export function CreativeLifeProvider({
         if (
           syncRequestIdRef.current !== mutationSeq ||
           activeUserIdRef.current !== userId ||
+          activeTeamIdRef.current !== null ||
           isDirtyRef.current ||
           debounceTimerRef.current !== null
         ) {
@@ -1482,7 +1558,7 @@ export function CreativeLifeProvider({
         };
       }
 
-      if (sharedOwnerIdRef.current) {
+      if (activeTeamIdRef.current) {
         return {
           ok: false,
           error:
@@ -1667,7 +1743,7 @@ export function CreativeLifeProvider({
       !isSupabaseEnabled ||
       !userId ||
       !supabase ||
-      isViewingSharedWorkspace
+      isViewingTeam
     ) {
       lastObservedGcalSignatureRef.current = null;
       lastObservedGcalUserRef.current = null;
@@ -1720,7 +1796,7 @@ export function CreativeLifeProvider({
     isHydrated,
     isSupabaseEnabled,
     userId,
-    isViewingSharedWorkspace,
+    isViewingTeam,
     gcalTasksSignature,
     googleCalendarSyncEnabled,
     runGoogleCalendarSync,
@@ -1746,8 +1822,8 @@ export function CreativeLifeProvider({
     [markPendingCloudStatus]
   );
 
-  const allowedModulesKey = activeSharedWorkspace
-    ? activeSharedWorkspace.allowedModules.join(",") || "week"
+  const allowedModulesKey = activeTeam
+    ? activeTeam.myAllowedModules.join(",") || "week"
     : ["overview", ...state.profile.enabledModules].join(",");
 
   const activeModuleList = computeAllowedModules(allowedModulesKey);
@@ -1776,7 +1852,7 @@ export function CreativeLifeProvider({
     await flushCloudSync(
       userId,
       latestStateRef.current,
-      sharedOwnerIdRef.current
+      activeTeamIdRef.current
     );
   }, [
     sandboxMode,
@@ -1788,7 +1864,7 @@ export function CreativeLifeProvider({
 
   const completeOnboarding = useCallback(
     (payload: OnboardingPayload) => {
-      if (isReadOnlyRef.current || sharedOwnerIdRef.current) return;
+      if (isReadOnlyRef.current || activeTeamIdRef.current) return;
       const next = createInitialStateFromOnboarding(payload, new Date());
       syncRequestIdRef.current += 1;
       userMutationSeqRef.current += 1;
@@ -1893,11 +1969,12 @@ export function CreativeLifeProvider({
       id: createId("act"),
       actorId: userId ?? "local",
       actorName: resolvedActorName,
+      ...(authAvatarUrl ? { actorAvatarUrl: authAvatarUrl } : {}),
       entryType,
       message,
       createdAt: new Date().toISOString(),
     }),
-    [resolvedActorName, userId]
+    [authAvatarUrl, resolvedActorName, userId]
   );
 
   // Tasks & Categories
@@ -1989,6 +2066,7 @@ export function CreativeLifeProvider({
       buildActivityEntry,
       commitState,
       isCollaborativeSpace,
+      isSupabaseEnabled,
       logActivity,
       sandboxMode,
       userId,
@@ -3515,10 +3593,10 @@ export function CreativeLifeProvider({
     async (
       imported: AppState
     ): Promise<{ ok: boolean; error?: string }> => {
-      if (sandboxMode || sharedOwnerIdRef.current || isReadOnlyRef.current) {
+      if (sandboxMode || activeTeamIdRef.current || isReadOnlyRef.current) {
         return {
           ok: false,
-          error: sharedOwnerIdRef.current
+          error: activeTeamIdRef.current
             ? "Volte ao Meu Espaço para importar um backup."
             : "Importação de backup indisponível no modo demonstração.",
         };
@@ -3573,7 +3651,7 @@ export function CreativeLifeProvider({
       resetSandbox();
       return;
     }
-    if (sharedOwnerIdRef.current || isReadOnlyRef.current) return;
+    if (activeTeamIdRef.current || isReadOnlyRef.current) return;
     const now = new Date();
     const empty = createEmptyState(now);
     if (authDisplayName) {
@@ -3669,6 +3747,30 @@ export function CreativeLifeProvider({
       setActiveModule,
       allowedModules: computeAllowedModules(allowedModulesKey),
       currentActorName: resolvedActorName,
+      activeTeams,
+      archivedTeams,
+      pendingTeamInvites,
+      teamsMigrationRequired,
+      teamsLoaded,
+      refreshTeams,
+      activeTeamId,
+      activeTeam,
+      switchTeam,
+      isViewingTeam,
+      isTeamArchived,
+      activeTeamRole,
+      hasAnyTeams,
+      evictionNotice,
+      clearEvictionNotice,
+      emptyTeamDecision,
+      clearEmptyTeamDecision,
+      createTeamBoard,
+      updateTeamBoard,
+      deleteTeamBoard,
+      inviteTeamMember,
+      updateTeamMember,
+      removeTeamMember,
+      transferTeamOwnership,
       myShares,
       sharedWithMe,
       pendingInvitesForMe,
@@ -3779,6 +3881,30 @@ export function CreativeLifeProvider({
       setActiveModule,
       allowedModulesKey,
       resolvedActorName,
+      activeTeams,
+      archivedTeams,
+      pendingTeamInvites,
+      teamsMigrationRequired,
+      teamsLoaded,
+      refreshTeams,
+      activeTeamId,
+      activeTeam,
+      switchTeam,
+      isViewingTeam,
+      isTeamArchived,
+      activeTeamRole,
+      hasAnyTeams,
+      evictionNotice,
+      clearEvictionNotice,
+      emptyTeamDecision,
+      clearEmptyTeamDecision,
+      createTeamBoard,
+      updateTeamBoard,
+      deleteTeamBoard,
+      inviteTeamMember,
+      updateTeamMember,
+      removeTeamMember,
+      transferTeamOwnership,
       myShares,
       sharedWithMe,
       pendingInvitesForMe,

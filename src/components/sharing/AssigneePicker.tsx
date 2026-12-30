@@ -4,6 +4,7 @@ import React from "react";
 import { Check, Users } from "lucide-react";
 import type { CollaborativeAssignee } from "@/lib/storage";
 import type { WorkspaceParticipant } from "@/lib/collaboration/types";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 export function getAssigneeInitials(name: string): string {
   const clean = name.trim();
@@ -42,17 +43,16 @@ export function AssigneeBadges({
           key={person.id}
           title={`Responsável: ${person.name}`}
           className={`inline-flex items-center gap-1 rounded-full border border-black/[0.08] dark:border-white/[0.10] bg-black/[0.03] dark:bg-white/[0.05] text-[var(--text-primary)] ${
-            compact ? "pl-0.5 pr-1.5 py-0.5 text-[10px]" : "pl-1 pr-2 py-0.5 text-[11px]"
+            compact
+              ? "pl-0.5 pr-1.5 py-0.5 text-[10px]"
+              : "pl-1 pr-2 py-0.5 text-[11px]"
           } font-medium max-w-[120px]`}
         >
-          <span
-            aria-hidden="true"
-            className={`flex shrink-0 items-center justify-center rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] font-display font-bold text-[var(--accent-purple-text)] ${
-              compact ? "h-4 w-4 text-[8px]" : "h-4 w-4 text-[9px]"
-            }`}
-          >
-            {getAssigneeInitials(person.name)}
-          </span>
+          <UserAvatar
+            name={person.name}
+            avatarUrl={person.avatarUrl}
+            size="2xs"
+          />
           <span className="truncate">{getAssigneeFirstName(person.name)}</span>
         </span>
       ))}
@@ -89,7 +89,11 @@ export function AssigneePicker({
   const selectedIds = new Set(selected.map((a) => a.id));
 
   // Merge active participants with any previously assigned user still on the item
-  const allOptions: Array<{ id: string; name: string; initials: string }> = [];
+  const allOptions: Array<{
+    id: string;
+    name: string;
+    avatarUrl?: string | null;
+  }> = [];
   const seenIds = new Set<string>();
 
   for (const participant of participants) {
@@ -98,7 +102,7 @@ export function AssigneePicker({
     allOptions.push({
       id: participant.id,
       name: participant.name,
-      initials: participant.initials || getAssigneeInitials(participant.name),
+      avatarUrl: participant.avatarUrl ?? null,
     });
   }
 
@@ -108,16 +112,25 @@ export function AssigneePicker({
     allOptions.push({
       id: item.id,
       name: item.name,
-      initials: getAssigneeInitials(item.name),
+      avatarUrl: item.avatarUrl ?? null,
     });
   }
 
-  const handleToggle = (option: { id: string; name: string }) => {
+  const handleToggle = (option: {
+    id: string;
+    name: string;
+    avatarUrl?: string | null;
+  }) => {
     if (disabled) return;
     if (selectedIds.has(option.id)) {
       onChange(selected.filter((a) => a.id !== option.id));
     } else {
-      onChange([...selected, { id: option.id, name: option.name }]);
+      onChange([
+        ...selected,
+        option.avatarUrl
+          ? { id: option.id, name: option.name, avatarUrl: option.avatarUrl }
+          : { id: option.id, name: option.name },
+      ]);
     }
   };
 
@@ -148,12 +161,11 @@ export function AssigneePicker({
                 key={person.id}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] pl-1.5 pr-2.5 py-1 text-xs font-medium text-[var(--text-primary)]"
               >
-                <span
-                  aria-hidden="true"
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] font-display text-[9px] font-bold text-[var(--accent-purple-text)]"
-                >
-                  {getAssigneeInitials(person.name)}
-                </span>
+                <UserAvatar
+                  name={person.name}
+                  avatarUrl={person.avatarUrl}
+                  size="xs"
+                />
                 <span className="truncate max-w-[150px]">{person.name}</span>
               </span>
             ))}
@@ -183,16 +195,11 @@ export function AssigneePicker({
                     : "bg-black/[0.025] dark:bg-white/[0.03] border-black/[0.08] dark:border-white/[0.08] text-[var(--text-secondary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] hover:text-[var(--text-primary)]"
                 }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-display text-[9px] font-bold ${
-                    isSelected
-                      ? "bg-[#B8FF00] text-[#09090B]"
-                      : "bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] text-[var(--accent-purple-text)]"
-                  }`}
-                >
-                  {option.initials}
-                </span>
+                <UserAvatar
+                  name={option.name}
+                  avatarUrl={option.avatarUrl}
+                  size="xs"
+                />
                 <span className="truncate max-w-[140px]">{option.name}</span>
                 {isSelected && (
                   <Check className="h-3 w-3 shrink-0 text-[var(--accent-lime-text)] stroke-[2.75]" />

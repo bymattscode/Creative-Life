@@ -33,12 +33,12 @@ import {
   AssigneeBadges,
   AssigneePicker,
   getAssigneeFirstName,
-  getAssigneeInitials,
 } from "@/components/sharing/AssigneePicker";
 import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
   SocialPlatformBadge,
   SocialPlatformIcon,
@@ -939,17 +939,11 @@ export function ContentModule() {
                         : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                        active
-                          ? "bg-[#B8FF00] text-[#09090B]"
-                          : "bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] text-[var(--accent-purple-text)]"
-                      }`}
-                    >
-                      {participant.initials ||
-                        getAssigneeInitials(participant.name)}
-                    </span>
+                    <UserAvatar
+                      name={participant.name}
+                      avatarUrl={participant.avatarUrl}
+                      size="2xs"
+                    />
                     <span>{getAssigneeFirstName(participant.name)}</span>
                   </button>
                 );
@@ -1343,7 +1337,7 @@ export function ContentModule() {
             }
             description={
               isReadOnly
-                ? "Visualização em Modo Leitura do roteiro, responsáveis e histórico."
+                ? "Visualização em modo somente leitura do roteiro, responsáveis e histórico."
                 : "Escolha a rede social, formato, gancho, roteiro e checklist de produção."
             }
             maxWidthClass={showActivityPanel ? "max-w-4xl" : "max-w-2xl"}

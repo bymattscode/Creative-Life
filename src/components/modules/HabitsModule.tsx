@@ -34,6 +34,7 @@ import {
 import type { HabitDefinition, HabitIcon, HabitKind } from "@/lib/storage";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const HABIT_ICON_MAP: Record<
   HabitIcon,
@@ -268,16 +269,15 @@ function HabitFormContent({
 }
 
 export function HabitsModule() {
-  const { user } = useAuth();
+  const { user, authAvatarUrl } = useAuth();
   const {
     state,
     todayKey,
     currentDate,
     streakStats,
-    hasCollaborators,
+    isCollaborativeSpace,
     isReadOnly,
-    myShares,
-    activeSharedWorkspace,
+    activeTeam,
     activityActors,
     actorDailyCounts,
     addHabit,
@@ -314,38 +314,36 @@ export function HabitsModule() {
   const currentUserId = user?.id ?? null;
 
   const heatmapActorOptions = useMemo(() => {
-    if (!hasCollaborators) return [];
+    if (!isCollaborativeSpace) return [];
     const seen = new Set<string>();
-    const options: { id: string; label: string }[] = [
-      { id: "all", label: "Todos" },
-    ];
+    const options: {
+      id: string;
+      label: string;
+      fullName: string;
+      avatarUrl?: string | null;
+    }[] = [{ id: "all", label: "Todos", fullName: "Todos" }];
 
     if (currentUserId) {
       seen.add(currentUserId);
-      options.push({ id: currentUserId, label: "Você" });
-    }
-
-    if (
-      activeSharedWorkspace?.ownerId &&
-      !seen.has(activeSharedWorkspace.ownerId)
-    ) {
-      seen.add(activeSharedWorkspace.ownerId);
+      const selfParticipant = activeTeam?.participants.find(
+        (p) => p.id === currentUserId
+      );
       options.push({
-        id: activeSharedWorkspace.ownerId,
-        label: activeSharedWorkspace.ownerName,
+        id: currentUserId,
+        label: "Você",
+        fullName: selfParticipant?.name || "Você",
+        avatarUrl: selfParticipant?.avatarUrl ?? authAvatarUrl ?? null,
       });
     }
 
-    for (const share of myShares) {
-      if (
-        share.status === "accepted" &&
-        share.memberId &&
-        !seen.has(share.memberId)
-      ) {
-        seen.add(share.memberId);
+    for (const participant of activeTeam?.participants ?? []) {
+      if (participant.id && !seen.has(participant.id)) {
+        seen.add(participant.id);
         options.push({
-          id: share.memberId,
-          label: share.memberName || share.memberEmail || "Colaborador",
+          id: participant.id,
+          label: participant.name || "Colaborador",
+          fullName: participant.name || "Colaborador",
+          avatarUrl: participant.avatarUrl ?? null,
         });
       }
     }
@@ -356,25 +354,27 @@ export function HabitsModule() {
         options.push({
           id: actor.id,
           label: actor.name || "Colaborador",
+          fullName: actor.name || "Colaborador",
+          avatarUrl: actor.avatarUrl ?? null,
         });
       }
     }
 
     return options;
   }, [
-    hasCollaborators,
+    isCollaborativeSpace,
     currentUserId,
-    activeSharedWorkspace,
-    myShares,
+    activeTeam,
     activityActors,
+    authAvatarUrl,
   ]);
 
   const effectiveHeatmapActorId = useMemo(() => {
-    if (!hasCollaborators || selectedHeatmapActorId === "all") return "all";
+    if (!isCollaborativeSpace || selectedHeatmapActorId === "all") return "all";
     return heatmapActorOptions.some((o) => o.id === selectedHeatmapActorId)
       ? selectedHeatmapActorId
       : "all";
-  }, [hasCollaborators, selectedHeatmapActorId, heatmapActorOptions]);
+  }, [isCollaborativeSpace, selectedHeatmapActorId, heatmapActorOptions]);
 
   const selectedHeatmapActorLabel = useMemo(() => {
     const found = heatmapActorOptions.find(
@@ -908,7 +908,7 @@ export function HabitsModule() {
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
             {isReadOnly
-              ? "Histórico da semana em Modo Leitura."
+              ? "Histórico da semana em modo somente leitura."
               : "Toque em qualquer dia até hoje para ajustar seu histórico da semana."}
           </p>
         </div>
@@ -1023,8 +1023,8 @@ export function HabitsModule() {
               </p>
             </div>
 
-            {/* Collaborator Productivity Filter (ONLY when hasCollaborators === true) */}
-            {hasCollaborators && heatmapActorOptions.length > 1 && (
+            {/* Collaborator Productivity Filter (ONLY when isCollaborativeSpace === true) */}
+            {isCollaborativeSpace && heatmapActorOptions.length > 1 && (
               <div
                 role="group"
                 aria-label="Filtrar mapa de consistência por colaborador"
@@ -1041,13 +1041,22 @@ export function HabitsModule() {
                         setSelectedHeatmapActorId(opt.id);
                         setHoveredCell(null);
                       }}
-                      className={`rounded-full border px-3 py-1 font-display text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-full border ${
+                        opt.id === "all" ? "px-3 py-1" : "pl-1 pr-2.5 py-0.5"
+                      } font-display text-[11px] font-semibold transition-colors cursor-pointer ${
                         isActive
                           ? "border-[#B8FF00] bg-[#B8FF00] text-[#09090B]"
                           : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      {opt.label}
+                      {opt.id !== "all" && (
+                        <UserAvatar
+                          name={opt.fullName}
+                          avatarUrl={opt.avatarUrl}
+                          size="2xs"
+                        />
+                      )}
+                      <span>{opt.label}</span>
                     </button>
                   );
                 })}

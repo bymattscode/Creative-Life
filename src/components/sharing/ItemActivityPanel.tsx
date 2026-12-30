@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Eye, MessageSquare, Send } from "lucide-react";
 import type { ItemActivityEntry } from "@/lib/storage";
-import { getAssigneeInitials } from "@/components/sharing/AssigneePicker";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 interface ItemActivityPanelProps {
   entries: ItemActivityEntry[];
@@ -99,7 +99,7 @@ export function ItemActivityPanel({
         <div className="flex items-start gap-2 rounded-xl bg-black/[0.025] dark:bg-white/[0.03] border border-black/[0.08] dark:border-white/[0.08] px-3 py-2.5 text-xs text-[var(--text-secondary)]">
           <Eye className="h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--accent-lime-text)]" />
           <span>
-            Modo Leitura: você pode acompanhar comentários e histórico, sem
+            Somente leitura: você pode acompanhar comentários e histórico, sem
             enviar novos comentários.
           </span>
         </div>
@@ -162,12 +162,12 @@ export function ItemActivityPanel({
 
             return (
               <div key={entry.id} className="flex items-start gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] font-display text-[10px] font-bold text-[var(--accent-purple-text)]"
-                >
-                  {getAssigneeInitials(entry.actorName)}
-                </span>
+                <UserAvatar
+                  name={entry.actorName}
+                  avatarUrl={entry.actorAvatarUrl}
+                  size="sm"
+                  className="mt-0.5"
+                />
 
                 <div className="min-w-0 flex-1 space-y-1">
                   {isComment ? (

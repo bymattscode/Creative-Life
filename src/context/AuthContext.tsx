@@ -643,6 +643,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (profile) {
         const storedWhatsapp = profile.whatsapp?.trim() || null;
+        const freshAvatarUrl = extractAvatarUrl(activeUser);
         if (!storedWhatsapp) {
           const metaWhatsappRaw =
             activeUser.user_metadata &&
@@ -661,6 +662,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               full_name: extractDisplayName(activeUser) ?? profile.full_name,
               whatsapp: normalizedMetaWhatsapp,
               utm_source: profile.utm_source ?? getCapturedUtmSource(),
+              ...(freshAvatarUrl ? { avatarUrl: freshAvatarUrl } : {}),
             });
             if (cancelled) return;
             setUserWhatsapp(updated?.whatsapp ?? normalizedMetaWhatsapp);
@@ -668,6 +670,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             trackEvent("whatsapp_saved", { source: "signup" });
             return;
           }
+        }
+
+        // Best-effort sync of real OAuth avatar_url into public.user_profiles
+        if (freshAvatarUrl && profile.avatar_url !== freshAvatarUrl) {
+          void upsertUserProfile({
+            user_id: activeUserId,
+            avatarUrl: freshAvatarUrl,
+          });
         }
 
         setUserWhatsapp(storedWhatsapp);
@@ -688,6 +698,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         typeof metaObj.utm_source === "string" && metaObj.utm_source.trim()
           ? metaObj.utm_source.trim().slice(0, 120)
           : getCapturedUtmSource();
+      const freshAvatarUrl = extractAvatarUrl(activeUser);
 
       const { profile: created, error: createErr } = await upsertUserProfile({
         user_id: activeUserId,
@@ -695,6 +706,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         full_name: extractDisplayName(activeUser),
         whatsapp: metaWhatsapp,
         utm_source: metaUtm,
+        ...(freshAvatarUrl ? { avatarUrl: freshAvatarUrl } : {}),
       });
 
       if (cancelled) return;
@@ -822,6 +834,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void upsertUserProfile({
           user_id: currentSessionUserId,
           full_name: trimmed,
+          ...(authAvatarUrl ? { avatarUrl: authAvatarUrl } : {}),
         });
 
         return {
@@ -832,7 +845,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: translateAuthError(err) };
       }
     },
-    [currentSessionUserId]
+    [authAvatarUrl, currentSessionUserId]
   );
 
   const updatePassword = useCallback(

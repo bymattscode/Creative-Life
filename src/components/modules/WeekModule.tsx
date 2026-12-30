@@ -48,13 +48,13 @@ import {
   AssigneeBadges,
   AssigneePicker,
   getAssigneeFirstName,
-  getAssigneeInitials,
 } from "@/components/sharing/AssigneePicker";
 import { ItemActivityPanel } from "@/components/sharing/ItemActivityPanel";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect } from "@/components/ui/GlassSelect";
 import { ProgressRing } from "@/components/ui/ProgressRing";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 type AgendaViewMode = "today" | "week" | "month";
 
@@ -1200,17 +1200,11 @@ export function WeekModule() {
                         : "border-[var(--border-glass)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                        active
-                          ? "bg-[#B8FF00] text-[#09090B]"
-                          : "bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] text-[var(--accent-purple-text)]"
-                      }`}
-                    >
-                      {participant.initials ||
-                        getAssigneeInitials(participant.name)}
-                    </span>
+                    <UserAvatar
+                      name={participant.name}
+                      avatarUrl={participant.avatarUrl}
+                      size="2xs"
+                    />
                     <span>{getAssigneeFirstName(participant.name)}</span>
                   </button>
                 );
@@ -2308,7 +2302,7 @@ export function WeekModule() {
             }
             description={
               isReadOnly
-                ? "Visualização em Modo Leitura dos detalhes, responsáveis e histórico."
+                ? "Visualização em modo somente leitura dos detalhes, responsáveis e histórico."
                 : taskModalState?.mode === "edit"
                   ? "Edite descrição, etiqueta, checklist interna, prazos e recorrência."
                   : "Defina título, descrição, etiqueta, checklist interna, prazos e recorrência."

@@ -21,8 +21,74 @@ import {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const CONTROL_AND_BIDI_RE =
   /[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
+
+export function isMissingTableError(code: string | undefined): boolean {
+  return code === "PGRST205" || code === "42P01";
+}
+
+export function isMissingColumnError(code: string | undefined): boolean {
+  return code === "42703" || code === "PGRST204";
+}
+
+export function sanitizePublicAvatarUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      !hostname ||
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname === "[::1]" ||
+      hostname.startsWith("[") ||
+      hostname.includes(":") ||
+      IPV4_LITERAL_RE.test(hostname) ||
+      !hostname.includes(".")
+    ) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function getRequestOrigin(request: Request): string {
+  try {
+    if (process.env.VERCEL === "1") {
+      const proto =
+        request.headers
+          .get("x-forwarded-proto")
+          ?.split(",")[0]
+          ?.trim()
+          .toLowerCase() || "https";
+      const host =
+        request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+        request.headers.get("host")?.split(",")[0]?.trim();
+      if (host && (proto === "https" || proto === "http")) {
+        return new URL(`${proto}://${host}`).origin;
+      }
+    }
+    return new URL(request.url).origin;
+  } catch {
+    return "https://creativelife.vercel.app";
+  }
+}
+
+export function sanitizeTeamName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.replace(CONTROL_AND_BIDI_RE, "").replace(/\s+/g, " ").trim();
+  return cleaned.slice(0, 80);
+}
 
 const VALID_ACTIONS = new Set<ActivityAction>([
   "created",
@@ -163,10 +229,29 @@ export function computeRealtimeRoomTopic(
   return `workspace-collab:${digest.slice(0, 24)}`;
 }
 
+export function computeTeamRealtimeTopic(
+  teamId: string,
+  acceptedMemberIds: string[]
+): string {
+  const secret =
+    process.env.CRON_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    "creative-life-realtime-room";
+  const sortedIds = [...acceptedMemberIds]
+    .filter((id) => typeof id === "string" && id.trim().length > 0)
+    .sort()
+    .join(",");
+  const digest = createHmac("sha256", secret)
+    .update(`team:${teamId}:${sortedIds}`)
+    .digest("hex");
+  return `team-collab:${digest.slice(0, 24)}`;
+}
+
 export interface ResolvedUserDisplay {
   name: string;
   email: string | null;
   hasExplicitName: boolean;
+  avatarUrl: string | null;
 }
 
 export async function resolveUserDisplayProfiles(
@@ -184,16 +269,33 @@ export async function resolveUserDisplayProfiles(
 
   const foundName = new Map<string, string>();
   const foundEmail = new Map<string, string>();
+  const foundAvatar = new Map<string, string>();
 
-  // 1. Primary source: public.user_profiles
+  // 1. Primary source: public.user_profiles (graceful fallback if avatar_url column 42703 is missing)
   try {
-    const { data: profiles } = await admin
+    const primaryRes = await admin
       .from("user_profiles")
-      .select("user_id, full_name, email")
+      .select("user_id, full_name, email, avatar_url")
       .in("user_id", uniqueIds);
 
-    if (Array.isArray(profiles)) {
-      for (const row of profiles) {
+    let profileRows: Array<Record<string, unknown>> | null = Array.isArray(
+      primaryRes.data
+    )
+      ? (primaryRes.data as Array<Record<string, unknown>>)
+      : null;
+
+    if (isMissingColumnError(primaryRes.error?.code)) {
+      const fallbackRes = await admin
+        .from("user_profiles")
+        .select("user_id, full_name, email")
+        .in("user_id", uniqueIds);
+      profileRows = Array.isArray(fallbackRes.data)
+        ? (fallbackRes.data as Array<Record<string, unknown>>)
+        : null;
+    }
+
+    if (profileRows) {
+      for (const row of profileRows) {
         const uid = typeof row.user_id === "string" ? row.user_id : "";
         if (!uid) continue;
         if (typeof row.full_name === "string" && !isPlaceholderName(row.full_name)) {
@@ -201,6 +303,10 @@ export async function resolveUserDisplayProfiles(
         }
         if (typeof row.email === "string" && row.email.trim()) {
           foundEmail.set(uid, row.email.trim().toLowerCase());
+        }
+        const safeAvatar = sanitizePublicAvatarUrl(row.avatar_url);
+        if (safeAvatar) {
+          foundAvatar.set(uid, safeAvatar);
         }
       }
     }
@@ -243,9 +349,9 @@ export async function resolveUserDisplayProfiles(
     }
   }
 
-  // 3. Final fallback from auth.admin.getUserById for any missing name or email
+  // 3. Final fallback from auth.admin.getUserById for any missing name, email or avatarUrl
   const missingAuthIds = uniqueIds.filter(
-    (id) => !foundName.has(id) || !foundEmail.has(id)
+    (id) => !foundName.has(id) || !foundEmail.has(id) || !foundAvatar.has(id)
   );
   if (missingAuthIds.length > 0) {
     await Promise.all(
@@ -257,11 +363,11 @@ export async function resolveUserDisplayProfiles(
           if (!foundEmail.has(uid) && authUser.email) {
             foundEmail.set(uid, authUser.email.trim().toLowerCase());
           }
+          const meta =
+            authUser.user_metadata && typeof authUser.user_metadata === "object"
+              ? (authUser.user_metadata as Record<string, unknown>)
+              : {};
           if (!foundName.has(uid)) {
-            const meta =
-              authUser.user_metadata && typeof authUser.user_metadata === "object"
-                ? (authUser.user_metadata as Record<string, unknown>)
-                : {};
             const metaName =
               typeof meta.full_name === "string"
                 ? meta.full_name
@@ -270,6 +376,14 @@ export async function resolveUserDisplayProfiles(
                   : null;
             if (metaName && !isPlaceholderName(metaName)) {
               foundName.set(uid, sanitizeActorName(metaName));
+            }
+          }
+          if (!foundAvatar.has(uid)) {
+            const metaAvatar =
+              sanitizePublicAvatarUrl(meta.avatar_url) ??
+              sanitizePublicAvatarUrl(meta.picture);
+            if (metaAvatar) {
+              foundAvatar.set(uid, metaAvatar);
             }
           }
         } catch {
@@ -283,7 +397,13 @@ export async function resolveUserDisplayProfiles(
     const email = foundEmail.get(uid) ?? null;
     const explicit = foundName.get(uid);
     const name = explicit ?? fallbackNameFromEmail(email);
-    result.set(uid, { name, email, hasExplicitName: Boolean(explicit) });
+    const avatarUrl = foundAvatar.get(uid) ?? null;
+    result.set(uid, {
+      name,
+      email,
+      hasExplicitName: Boolean(explicit),
+      avatarUrl,
+    });
   }
 
   return result;
@@ -335,14 +455,19 @@ export function pickAllowedWorkspaceState(
   };
 }
 
+export type AuthorizedAssigneeEntry =
+  | string
+  | { name: string; avatarUrl?: string | null };
+
 export interface MergeWorkspaceSecurityOptions {
   editorActor?: {
     id: string;
     name: string;
+    avatarUrl?: string | null;
   };
   authorizedParticipantsByModule?: {
-    week?: Map<string, string>;
-    content?: Map<string, string>;
+    week?: Map<string, AuthorizedAssigneeEntry>;
+    content?: Map<string, AuthorizedAssigneeEntry>;
   };
 }
 
@@ -352,7 +477,7 @@ const MAX_CANONICAL_HISTORY = 100;
 function mergeImmutableActivityHistory(
   existingHistory: ItemActivityEntry[] | undefined,
   incomingHistory: ItemActivityEntry[] | undefined,
-  editorActor?: { id: string; name: string }
+  editorActor?: { id: string; name: string; avatarUrl?: string | null }
 ): ItemActivityEntry[] | undefined {
   const existingList = Array.isArray(existingHistory) ? existingHistory : [];
   const incomingList = Array.isArray(incomingHistory) ? incomingHistory : [];
@@ -367,6 +492,9 @@ function mergeImmutableActivityHistory(
 
   const additions: ItemActivityEntry[] = [];
   const seenNewIds = new Set<string>();
+  const safeEditorAvatar = editorActor
+    ? sanitizePublicAvatarUrl(editorActor.avatarUrl)
+    : null;
   for (const entry of incomingList) {
     if (!entry?.id || existingIds.has(entry.id) || seenNewIds.has(entry.id)) {
       continue;
@@ -378,6 +506,7 @@ function mergeImmutableActivityHistory(
             ...entry,
             actorId: editorActor.id,
             actorName: sanitizeActorName(editorActor.name, "Colaborador"),
+            ...(safeEditorAvatar ? { actorAvatarUrl: safeEditorAvatar } : {}),
           }
         : entry
     );
@@ -392,14 +521,14 @@ function mergeImmutableActivityHistory(
 function canonicalizeAssignees(
   incomingAssignees: CollaborativeAssignee[] | undefined,
   existingAssignees: CollaborativeAssignee[] | undefined,
-  authorizedMap?: Map<string, string>
+  authorizedMap?: Map<string, AuthorizedAssigneeEntry>
 ): CollaborativeAssignee[] | undefined {
   if (!Array.isArray(incomingAssignees) || incomingAssignees.length === 0) {
     return undefined;
   }
 
-  const existingMap = new Map<string, string>(
-    (existingAssignees ?? []).map((a) => [a.id, a.name])
+  const existingMap = new Map<string, CollaborativeAssignee>(
+    (existingAssignees ?? []).map((a) => [a.id, a])
   );
   const seen = new Set<string>();
   const result: CollaborativeAssignee[] = [];
@@ -409,24 +538,40 @@ function canonicalizeAssignees(
     if (!candidate?.id || seen.has(candidate.id)) continue;
 
     if (authorizedMap) {
-      const canonicalName = authorizedMap.get(candidate.id);
-      if (canonicalName) {
+      const authorized = authorizedMap.get(candidate.id);
+      if (authorized) {
+        const canonicalName =
+          typeof authorized === "string" ? authorized : authorized.name;
+        const canonicalAvatar =
+          typeof authorized === "string"
+            ? undefined
+            : sanitizePublicAvatarUrl(authorized.avatarUrl) ?? undefined;
         seen.add(candidate.id);
-        result.push({ id: candidate.id, name: canonicalName });
+        result.push(
+          canonicalAvatar
+            ? {
+                id: candidate.id,
+                name: canonicalName,
+                avatarUrl: canonicalAvatar,
+              }
+            : { id: candidate.id, name: canonicalName }
+        );
         continue;
       }
-      const preservedExMemberName = existingMap.get(candidate.id);
-      if (preservedExMemberName) {
+      const preservedExMember = existingMap.get(candidate.id);
+      if (preservedExMember) {
         seen.add(candidate.id);
-        result.push({ id: candidate.id, name: preservedExMemberName });
+        result.push(preservedExMember);
       }
       continue;
     }
 
+    const safeAvatar = sanitizePublicAvatarUrl(candidate.avatarUrl);
     seen.add(candidate.id);
     result.push({
       id: candidate.id,
       name: sanitizeActorName(candidate.name, "Colaborador"),
+      ...(safeAvatar ? { avatarUrl: safeAvatar } : {}),
     });
   }
 
@@ -498,6 +643,7 @@ export function mergeAllowedWorkspaceState(
     ? {
         id: security.editorActor.id,
         name: sanitizeActorName(security.editorActor.name, "Colaborador"),
+        avatarUrl: sanitizePublicAvatarUrl(security.editorActor.avatarUrl),
       }
     : undefined;
 

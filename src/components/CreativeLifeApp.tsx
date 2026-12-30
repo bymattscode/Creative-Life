@@ -4,7 +4,16 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ArrowLeft, CalendarCheck2, Eye, X } from "lucide-react";
+import {
+  AlertCircle,
+  Archive,
+  ArrowLeft,
+  CalendarCheck2,
+  Eye,
+  RotateCcw,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCookieConsent } from "@/context/CookieConsentContext";
 import {
@@ -29,6 +38,7 @@ import { NotificationsModal } from "@/components/settings/NotificationsModal";
 import { WhatsappRequiredModal } from "@/components/settings/WhatsappRequiredModal";
 import { QuickTutorialModal } from "@/components/settings/QuickTutorialModal";
 import { ShareWorkspaceModal } from "@/components/sharing/ShareWorkspaceModal";
+import { EmptyTeamDecisionModal } from "@/components/sharing/EmptyTeamDecisionModal";
 import { isValidBrazilWhatsapp } from "@/lib/whatsapp";
 import { trackEvent } from "@/lib/analytics/events";
 import {
@@ -350,14 +360,31 @@ function CreativeLifeShell() {
     isHydrated,
     activeModule,
     setGoogleCalendarSyncEnabled,
-    activeSharedWorkspace,
-    isViewingSharedWorkspace,
+    activeTeam,
+    isViewingTeam,
+    isTeamArchived,
+    activeTeamRole,
     isReadOnly,
-    switchWorkspace,
+    switchTeam,
+    updateTeamBoard,
+    evictionNotice,
+    clearEvictionNotice,
   } = useCreativeLife();
   const [publicView, setPublicView] = useState<PublicView>("landing");
   const [gcalToast, setGcalToast] = useState<GoogleCalendarToast | null>(null);
+  const [isReactivatingBanner, setIsReactivatingBanner] = useState(false);
   const inviteRedirectTriggeredRef = useRef(false);
+
+  // Auto-dismiss instant eviction toast after 7 seconds
+  useEffect(() => {
+    if (!evictionNotice) return;
+    const timer = window.setTimeout(() => {
+      clearEvictionNotice();
+    }, 7000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [evictionNotice, clearEvictionNotice]);
 
   const hasValidWhatsapp = isValidBrazilWhatsapp(userWhatsapp ?? "", {
     stripCountryCode: true,
@@ -543,7 +570,7 @@ function CreativeLifeShell() {
       );
     }
 
-    if (!isViewingSharedWorkspace && !state.profile.onboardingCompleted) {
+    if (!isViewingTeam && !state.profile.onboardingCompleted) {
       return (
         <main className="relative z-10">
           <OnboardingFlow />
@@ -556,26 +583,64 @@ function CreativeLifeShell() {
         <TopNav />
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-[calc(5.75rem+env(safe-area-inset-top))] sm:pt-[calc(6.75rem+env(safe-area-inset-top))] pb-[calc(8rem+env(safe-area-inset-bottom))] lg:pb-16">
-          {isViewingSharedWorkspace && isReadOnly && activeSharedWorkspace && (
+          {isViewingTeam && isReadOnly && activeTeam && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-glass)] bg-[var(--surface-glass)] backdrop-blur-xl px-4 py-2.5 text-xs">
               <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-                <Eye className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
+                {isTeamArchived ? (
+                  <Archive className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
+                )}
                 <span>
-                  Você está visualizando o espaço de{" "}
-                  <strong className="font-semibold text-[var(--text-primary)]">
-                    {activeSharedWorkspace.ownerName}
-                  </strong>{" "}
-                  em Modo Leitura.
+                  {isTeamArchived ? (
+                    <>
+                      Quadro salvo{" "}
+                      <strong className="font-semibold text-[var(--text-primary)]">
+                        &ldquo;{activeTeam.name}&rdquo;
+                      </strong>{" "}
+                      em modo consulta.
+                    </>
+                  ) : (
+                    <>
+                      Você está visualizando o quadro{" "}
+                      <strong className="font-semibold text-[var(--text-primary)]">
+                        &ldquo;{activeTeam.name}&rdquo;
+                      </strong>{" "}
+                      como Membro (somente leitura).
+                    </>
+                  )}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => switchWorkspace(null)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="h-3 w-3" />
-                <span>Voltar ao Meu Espaço</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {isTeamArchived && activeTeamRole === "owner" && (
+                  <button
+                    type="button"
+                    disabled={isReactivatingBanner}
+                    onClick={async () => {
+                      setIsReactivatingBanner(true);
+                      try {
+                        await updateTeamBoard(activeTeam.id, {
+                          status: "active",
+                        });
+                      } finally {
+                        setIsReactivatingBanner(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] hover:bg-[#b5f226] px-3 py-1 font-display text-[11px] font-bold text-[#09090B] shadow-none transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Reativar quadro</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => switchTeam(null)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3 py-1 font-display text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                  <span>Voltar ao Meu Espaço</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -594,6 +659,7 @@ function CreativeLifeShell() {
 
         <MobileDock />
         <ShareWorkspaceModal />
+        <EmptyTeamDecisionModal />
         <SettingsModal />
         <AccountSecurityModal />
         <QuickTutorialModal />
@@ -623,6 +689,39 @@ function CreativeLifeShell() {
       <AnimatePresence>
         {isLoading && (
           <HydrationSkeleton key="session-loader" label={loadingLabel} />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {evictionNotice && (
+          <motion.div
+            key={`eviction-toast-${evictionNotice.id}`}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="app-modal-surface fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 flex sm:max-w-sm items-center gap-3 rounded-2xl px-4 py-3"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400">
+              <ShieldAlert className="h-4 w-4" />
+            </span>
+
+            <p className="text-xs font-medium leading-snug text-[var(--text-primary)]">
+              Seu acesso ao quadro &ldquo;{evictionNotice.teamName}&rdquo; foi
+              encerrado.
+            </p>
+
+            <button
+              type="button"
+              onClick={clearEvictionNotice}
+              aria-label="Fechar aviso de acesso encerrado"
+              className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
 

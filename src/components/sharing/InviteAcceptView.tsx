@@ -22,7 +22,9 @@ import { useTheme } from "@/context/ThemeContext";
 import { supabase } from "@/lib/supabase";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { InteractiveBackground } from "@/components/ui/InteractiveBackground";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import {
+  ACTIVE_TEAM_ID_KEY,
   ACTIVE_WORKSPACE_OWNER_KEY,
   isValidInviteToken,
   POST_AUTH_REDIRECT_KEY,
@@ -31,6 +33,10 @@ import {
   SHAREABLE_MODULE_LABELS,
   type InvitePreview,
 } from "@/lib/collaboration/types";
+import {
+  isValidTeamRole,
+  TEAM_ROLE_LABELS,
+} from "@/lib/collaboration/roles";
 
 interface InviteAcceptViewProps {
   token: string;
@@ -38,9 +44,19 @@ interface InviteAcceptViewProps {
 
 interface AcceptResponse {
   ok: boolean;
+  inviteKind?: "team" | "legacy";
+  teamId?: string;
+  teamName?: string;
   ownerId?: string;
   ownerName?: string;
   error?: string;
+}
+
+function getInviteRoleLabel(role: InvitePreview["role"]): string {
+  if (isValidTeamRole(role)) {
+    return TEAM_ROLE_LABELS[role];
+  }
+  return SHARE_ROLE_LABELS[role];
 }
 
 export function InviteAcceptView({ token }: InviteAcceptViewProps) {
@@ -178,7 +194,7 @@ export function InviteAcceptView({ token }: InviteAcceptViewProps) {
 
       const data = (await res.json().catch(() => null)) as AcceptResponse | null;
 
-      if (!res.ok || !data?.ok || !data.ownerId) {
+      if (!res.ok || !data?.ok || (!data.teamId && !data.ownerId)) {
         setIsAccepting(false);
         if (res.status === 403) {
           setIsEmailMismatch(true);
@@ -189,7 +205,24 @@ export function InviteAcceptView({ token }: InviteAcceptViewProps) {
         return;
       }
 
-      const acceptedOwnerId = data.ownerId;
+      if (data.teamId) {
+        const acceptedTeamId = data.teamId;
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem(ACTIVE_TEAM_ID_KEY, acceptedTeamId);
+            window.localStorage.setItem(ACTIVE_TEAM_ID_KEY, acceptedTeamId);
+            window.sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+            window.localStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+          } catch {
+            // Ignore storage restrictions
+          }
+        }
+        setAcceptSuccessName(data.teamName || inviteOwnerName || "quadro");
+        router.replace(`/?team=${encodeURIComponent(acceptedTeamId)}`);
+        return;
+      }
+
+      const acceptedOwnerId = data.ownerId!;
       if (typeof window !== "undefined") {
         try {
           window.sessionStorage.setItem(
@@ -381,20 +414,42 @@ export function InviteAcceptView({ token }: InviteAcceptViewProps) {
             <div className="space-y-6">
               {/* Header */}
               <div className="space-y-3">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-3 py-1 text-[11px] font-display font-semibold tracking-wide text-[var(--text-secondary)]">
-                  <Users className="h-3.5 w-3.5 text-[var(--accent-lime-text)]" />
-                  <span>CONVITE DE COLABORAÇÃO</span>
+                <div className="flex items-center gap-3">
+                  <UserAvatar
+                    name={invite.ownerName}
+                    avatarUrl={invite.ownerAvatarUrl}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[10px] font-display font-semibold tracking-wide text-[var(--text-secondary)]">
+                      <Users className="h-3 w-3 text-[var(--accent-lime-text)]" />
+                      <span>
+                        {invite.inviteKind === "team"
+                          ? "QUADRO DE EQUIPE"
+                          : "CONVITE DE COLABORAÇÃO"}
+                      </span>
+                    </div>
+                    {invite.teamName && (
+                      <p className="mt-1 truncate font-display text-sm font-bold text-[var(--text-primary)]">
+                        {invite.teamName}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] leading-snug">
-                    {invite.ownerName} convidou você para colaborar
+                    {invite.teamName
+                      ? `${invite.ownerName} convidou você para o quadro "${invite.teamName}"`
+                      : `${invite.ownerName} convidou você para colaborar`}
                   </h1>
                   <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                     {isPending
-                      ? "Aceite o convite para acessar as áreas compartilhadas deste espaço no Creative Life."
+                      ? invite.teamName
+                        ? "Aceite o convite para colaborar neste quadro independente. Seu Meu Espaço continua 100% privado."
+                        : "Aceite o convite para acessar as áreas compartilhadas deste espaço no Creative Life."
                       : isRevoked
-                        ? "Este convite foi revogado pelo proprietário do espaço."
+                        ? "Este convite foi revogado ou o quadro foi arquivado."
                         : "Este convite já foi utilizado."}
                   </p>
                 </div>
@@ -407,12 +462,12 @@ export function InviteAcceptView({ token }: InviteAcceptViewProps) {
                     Permissão
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] px-2.5 py-0.5 text-xs font-display font-semibold text-[var(--accent-lime-text)]">
-                    {invite.role === "editor" ? (
+                    {invite.role === "editor" || invite.role === "admin" ? (
                       <Pencil className="h-3 w-3" />
                     ) : (
                       <Eye className="h-3 w-3" />
                     )}
-                    <span>{SHARE_ROLE_LABELS[invite.role]}</span>
+                    <span>{getInviteRoleLabel(invite.role)}</span>
                   </span>
                 </div>
 

@@ -12,10 +12,16 @@ import {
 } from "@/lib/collaboration/types";
 import {
   getClientIpFromRequest,
+  isMissingTableError,
   maskEmail,
   resolveUserDisplayProfiles,
   sanitizeAllowedModules,
 } from "@/lib/collaboration/server";
+import {
+  normalizeShareStatus,
+  normalizeTeamRole,
+  normalizeTeamStatus,
+} from "@/lib/collaboration/team-server";
 
 export async function GET(
   request: Request,
@@ -57,6 +63,67 @@ export async function GET(
       );
     }
 
+    // 1. Prioritize Team Workspace invites (public.team_members)
+    const { data: teamInvite, error: teamInviteErr } = await admin
+      .from("team_members")
+      .select("team_id, invited_email, role, allowed_modules, status")
+      .eq("invite_token", cleanToken)
+      .maybeSingle();
+
+    if (teamInviteErr && !isMissingTableError(teamInviteErr.code)) {
+      console.error("[Invite Preview GET] Falha ao buscar convite de equipe:", {
+        code: teamInviteErr.code,
+      });
+      return jsonNoStore(
+        { ok: false, error: "Não foi possível carregar este convite." },
+        500
+      );
+    }
+
+    if (teamInvite) {
+      const { data: teamRow, error: teamRowErr } = await admin
+        .from("team_workspaces")
+        .select("id, name, owner_id, status")
+        .eq("id", teamInvite.team_id)
+        .maybeSingle();
+
+      if (teamRowErr || !teamRow) {
+        return jsonNoStore(
+          { ok: false, error: "Convite não encontrado ou expirado." },
+          404
+        );
+      }
+
+      const profiles = await resolveUserDisplayProfiles(admin, [
+        teamRow.owner_id,
+      ]);
+      const ownerInfo = profiles.get(teamRow.owner_id);
+      const teamStatus = normalizeTeamStatus(teamRow.status);
+      const rawInviteStatus = normalizeShareStatus(teamInvite.status);
+      const effectiveStatus: ShareStatus =
+        teamStatus === "archived" && rawInviteStatus === "pending"
+          ? "revoked"
+          : rawInviteStatus;
+
+      const rawRole = normalizeTeamRole(teamInvite.role);
+      const invite: InvitePreview = {
+        status: effectiveStatus,
+        role: rawRole === "owner" ? "admin" : rawRole,
+        allowedModules: sanitizeAllowedModules(teamInvite.allowed_modules),
+        ownerName: ownerInfo?.hasExplicitName
+          ? ownerInfo.name
+          : "Criador no Creative Life",
+        ownerAvatarUrl: ownerInfo?.avatarUrl ?? null,
+        teamName: teamRow.name,
+        inviteKind: "team",
+        requiresEmailMatch: Boolean(teamInvite.invited_email),
+        maskedEmail: maskEmail(teamInvite.invited_email),
+      };
+
+      return jsonNoStore({ ok: true, invite }, 200);
+    }
+
+    // 2. Fallback to legacy workspace_shares invites
     const { data: share, error } = await admin
       .from("workspace_shares")
       .select("owner_id, member_email, role, allowed_modules, status")
@@ -90,6 +157,9 @@ export async function GET(
       ownerName: ownerInfo?.hasExplicitName
         ? ownerInfo.name
         : "Criador no Creative Life",
+      ownerAvatarUrl: ownerInfo?.avatarUrl ?? null,
+      teamName: null,
+      inviteKind: "legacy",
       requiresEmailMatch: Boolean(share.member_email),
       maskedEmail: maskEmail(share.member_email),
     };

@@ -60,6 +60,7 @@ export interface TaskRecurrence {
 export interface CollaborativeAssignee {
   id: string;
   name: string;
+  avatarUrl?: string | null;
 }
 
 export type ItemActivityEntryType = "log" | "comment";
@@ -68,6 +69,7 @@ export interface ItemActivityEntry {
   id: string;
   actorId: string;
   actorName: string;
+  actorAvatarUrl?: string | null;
   entryType: ItemActivityEntryType;
   message: string;
   createdAt: string;

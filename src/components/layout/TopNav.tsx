@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Archive,
   BookOpen,
   CalendarDays,
   Check,
@@ -15,6 +16,7 @@ import {
   Eye,
   FileText,
   Flame,
+  FolderPlus,
   LayoutGrid,
   Loader2,
   LogOut,
@@ -32,10 +34,15 @@ import { useAuth } from "@/context/AuthContext";
 import { useCreativeLife } from "@/context/CreativeLifeContext";
 import { useTheme } from "@/context/ThemeContext";
 import { usePwaInstall } from "@/hooks/usePwaInstall";
-import { supabase } from "@/lib/supabase";
+import {
+  canInviteTeamMembers,
+  TEAM_ROLE_LABELS,
+} from "@/lib/collaboration/roles";
+import type { TeamWorkspaceSummary } from "@/lib/collaboration/types";
 import { MODULE_METADATA, type ModuleId } from "@/lib/storage";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { GlassModal } from "@/components/ui/GlassModal";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { RecentActivityPopover } from "@/components/sharing/RecentActivityPopover";
 
 export const MODULE_ICONS: Record<
@@ -51,14 +58,6 @@ export const MODULE_ICONS: Record<
   content: Clapperboard,
 };
 
-function getInitials(name: string): string {
-  const clean = name.trim();
-  if (!clean) return "CR";
-  const parts = clean.split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 export function TopNav() {
   const {
     state,
@@ -69,16 +68,20 @@ export function TopNav() {
     activeModule,
     setActiveModule,
     allowedModules,
-    sharedWithMe,
-    pendingInvitesForMe,
-    refreshShares,
-    activeSharedWorkspace,
-    isViewingSharedWorkspace,
+    activeTeams,
+    archivedTeams,
+    pendingTeamInvites,
+    activeTeam,
+    switchTeam,
+    isViewingTeam,
+    isTeamArchived,
+    activeTeamRole,
     isReadOnly,
-    hasSharedSpaces,
-    hasCollaborators,
+    hasAnyTeams,
+    isCollaborativeSpace,
     onlinePeers,
-    switchWorkspace,
+    updateTeamBoard,
+    removeTeamMember,
     isShareModalOpen,
     setIsShareModalOpen,
     isSettingsOpen,
@@ -104,11 +107,15 @@ export function TopNav() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
-  const [leavingShareId, setLeavingShareId] = useState<string | null>(null);
+  const [leaveTeamConfirm, setLeaveTeamConfirm] =
+    useState<TeamWorkspaceSummary | null>(null);
+  const [isLeavingTeam, setIsLeavingTeam] = useState(false);
+  const [reactivatingTeamId, setReactivatingTeamId] = useState<string | null>(
+    null
+  );
   const [confirmReset, setConfirmReset] = useState(false);
   const [iosInstallOpen, setIosInstallOpen] = useState(false);
   const [scrollHidden, setScrollHidden] = useState(false);
-  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const spaceMenuRef = useRef<HTMLDivElement>(null);
   const lastScrollYRef = useRef(0);
@@ -118,6 +125,7 @@ export function TopNav() {
     : scrollHidden &&
       !menuOpen &&
       !spaceMenuOpen &&
+      !leaveTeamConfirm &&
       !isShareModalOpen &&
       !isSettingsOpen &&
       !isAccountModalOpen &&
@@ -155,9 +163,12 @@ export function TopNav() {
 
   const visibleModules = allowedModules;
 
-  const isCollabHeader = !isSandbox && (hasSharedSpaces || hasCollaborators);
+  const isCollabHeader = !isSandbox && (hasAnyTeams || isCollaborativeSpace);
   const showShareButton =
-    !isSandbox && isSupabaseEnabled && Boolean(user) && !isViewingSharedWorkspace;
+    !isSandbox &&
+    isSupabaseEnabled &&
+    Boolean(user) &&
+    (!isViewingTeam || canInviteTeamMembers(activeTeamRole));
 
   const closeMenu = () => {
     setMenuOpen(false);
@@ -189,26 +200,34 @@ export function TopNav() {
     };
   }, [spaceMenuOpen]);
 
-  const handleLeaveSharedSpace = async (shareId: string, ownerId: string) => {
-    if (!supabase) return;
-    setLeavingShareId(shareId);
+  const handleConfirmLeaveTeam = async () => {
+    if (!leaveTeamConfirm || isLeavingTeam) return;
+    setIsLeavingTeam(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-      const res = await fetch(`/api/shares/${encodeURIComponent(shareId)}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (res.ok) {
-        if (activeSharedWorkspace?.ownerId === ownerId) {
-          switchWorkspace(null);
-        }
-        await refreshShares();
-      }
+      await removeTeamMember(leaveTeamConfirm.id, "me");
+      setLeaveTeamConfirm(null);
     } finally {
-      setLeavingShareId(null);
+      setIsLeavingTeam(false);
+    }
+  };
+
+  const handleReactivateTeam = async (teamId: string) => {
+    setReactivatingTeamId(teamId);
+    try {
+      await updateTeamBoard(teamId, { status: "active" });
+      setSpaceMenuOpen(false);
+      switchTeam(teamId);
+    } finally {
+      setReactivatingTeamId(null);
+    }
+  };
+
+  const handleOpenCreateTeam = () => {
+    setSpaceMenuOpen(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("cl:open-create-team"));
+    } else {
+      setIsShareModalOpen(true);
     }
   };
 
@@ -246,9 +265,6 @@ export function TopNav() {
         : authDisplayName) ||
       profileName ||
       "Creativo";
-  const initials = getInitials(userName);
-  const showAvatarPhoto =
-    !isSandbox && Boolean(authAvatarUrl) && failedAvatarUrl !== authAvatarUrl;
 
   return (
     <>
@@ -286,7 +302,7 @@ export function TopNav() {
               isHidden ? "pointer-events-none" : "pointer-events-auto"
             } relative overflow-visible w-full h-[54px] flex items-center justify-between gap-1.5 sm:gap-2.5 rounded-full bg-white/65 dark:bg-[#0B0C12]/55 backdrop-blur-2xl backdrop-saturate-150 border border-black/[0.08] dark:border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_28px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_12px_32px_rgba(0,0,0,0.45)] pl-3 pr-2 sm:pl-5 sm:pr-2.5`}
           >
-          {/* Left: Brand + Optional Space Switcher (ONLY when hasSharedSpaces) */}
+          {/* Left: Brand + Optional Space Switcher (ONLY when hasAnyTeams) */}
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <button
               type="button"
@@ -294,7 +310,7 @@ export function TopNav() {
               className="shrink-0 inline-flex items-center rounded-full pr-1 cursor-pointer"
               aria-label="Ir para o painel inicial Creative Life"
             >
-              {!isSandbox && hasSharedSpaces ? (
+              {!isSandbox && hasAnyTeams ? (
                 <>
                   <BrandLogo compact className="sm:hidden" />
                   <BrandLogo className="hidden sm:inline-flex" />
@@ -304,31 +320,27 @@ export function TopNav() {
               )}
             </button>
 
-            {!isSandbox && hasSharedSpaces && (
+            {!isSandbox && hasAnyTeams && (
               <div className="relative" ref={spaceMenuRef}>
                 <button
                   type="button"
                   onClick={() => setSpaceMenuOpen((v) => !v)}
                   aria-expanded={spaceMenuOpen}
                   aria-haspopup="menu"
-                  title={
-                    activeSharedWorkspace
-                      ? `Espaço de ${activeSharedWorkspace.ownerName}`
-                      : "Meu Espaço"
-                  }
-                  className="inline-flex h-8 max-w-[104px] sm:max-w-[128px] xl:max-w-[152px] items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 text-xs font-display font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                  title={activeTeam ? activeTeam.name : "Meu Espaço"}
+                  className="inline-flex h-8 max-w-[92px] sm:max-w-[128px] xl:max-w-[152px] items-center gap-1.5 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 text-xs font-display font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                 >
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      isViewingSharedWorkspace
-                        ? "bg-[var(--accent-lime-fill)]"
-                        : "bg-[var(--accent-purple)]"
+                      isTeamArchived
+                        ? "bg-amber-400"
+                        : isViewingTeam
+                          ? "bg-[var(--accent-lime-fill)]"
+                          : "bg-[var(--accent-purple)]"
                     }`}
                   />
                   <span className="truncate">
-                    {activeSharedWorkspace
-                      ? activeSharedWorkspace.ownerName
-                      : "Meu Espaço"}
+                    {activeTeam ? activeTeam.name : "Meu Espaço"}
                   </span>
                   <ChevronDown
                     className={`h-3 w-3 shrink-0 text-[var(--text-secondary)] transition-transform ${
@@ -345,10 +357,10 @@ export function TopNav() {
                       exit={{ opacity: 0, y: 6, scale: 0.96 }}
                       transition={{ duration: 0.16 }}
                       role="menu"
-                      className="absolute left-0 top-full mt-3 z-50 w-64 rounded-2xl rim-light bg-[var(--surface-popover)] backdrop-blur-2xl border border-[var(--border-strong)] p-2 shadow-2xl space-y-1"
+                      className="app-modal-surface absolute left-0 top-full mt-3 z-50 w-72 rounded-2xl p-2 space-y-1.5"
                     >
-                      <p className="px-2.5 pt-1 pb-1 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                        Alternar espaço
+                      <p className="px-2.5 pt-1 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                        Espaço pessoal
                       </p>
 
                       <button
@@ -356,79 +368,160 @@ export function TopNav() {
                         role="menuitem"
                         onClick={() => {
                           setSpaceMenuOpen(false);
-                          switchWorkspace(null);
+                          switchTeam(null);
                         }}
                         className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
-                          !isViewingSharedWorkspace
+                          !isViewingTeam
                             ? "bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] text-[var(--text-primary)] font-semibold"
                             : "text-[var(--text-primary)] hover:bg-[var(--surface-hover)] border border-transparent"
                         }`}
                       >
-                        <span className="truncate font-display">Meu Espaço</span>
-                        {!isViewingSharedWorkspace && (
+                        <div className="min-w-0">
+                          <p className="truncate font-display font-semibold">
+                            Meu Espaço
+                          </p>
+                          <p className="text-[10px] text-[var(--text-secondary)] font-normal">
+                            Individual · Privado
+                          </p>
+                        </div>
+                        {!isViewingTeam && (
                           <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
                         )}
                       </button>
 
-                      <div className="border-t border-[var(--border-glass)] pt-1 space-y-1">
-                        {sharedWithMe.map((space) => {
-                          const isCurrent =
-                            activeSharedWorkspace?.ownerId === space.ownerId;
-                          const isLeaving = leavingShareId === space.shareId;
-                          return (
-                            <div
-                              key={space.shareId}
-                              className={`flex items-center gap-1 rounded-xl border px-1.5 py-1 transition-colors ${
-                                isCurrent
-                                  ? "bg-[var(--accent-lime-soft)] border-[var(--accent-lime-border)]"
-                                  : "border-transparent hover:bg-[var(--surface-hover)]"
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setSpaceMenuOpen(false);
-                                  switchWorkspace(space.ownerId);
-                                }}
-                                className="flex-1 min-w-0 px-1.5 py-1 text-left cursor-pointer"
+                      {activeTeams.length > 0 && (
+                        <div className="border-t border-[var(--border-glass)] pt-1.5 space-y-1">
+                          <p className="px-2.5 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                            Quadros de equipe
+                          </p>
+                          {activeTeams.map((team) => {
+                            const isCurrent = activeTeam?.id === team.id;
+                            const isNonOwner = team.myRole !== "owner";
+                            return (
+                              <div
+                                key={team.id}
+                                className={`flex items-center gap-1 rounded-xl border px-1.5 py-1 transition-colors ${
+                                  isCurrent
+                                    ? "bg-[var(--accent-lime-soft)] border-[var(--accent-lime-border)]"
+                                    : "border-transparent hover:bg-[var(--surface-hover)]"
+                                }`}
                               >
-                                <p className="truncate font-display text-xs font-semibold text-[var(--text-primary)]">
-                                  Espaço de {space.ownerName}
-                                </p>
-                                <p className="text-[10px] text-[var(--text-secondary)]">
-                                  {space.role === "editor"
-                                    ? "Edição"
-                                    : "Leitura"}{" "}
-                                  · {space.allowedModules.length}{" "}
-                                  {space.allowedModules.length === 1
-                                    ? "área"
-                                    : "áreas"}
-                                </p>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isLeaving}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleLeaveSharedSpace(
-                                    space.shareId,
-                                    space.ownerId
-                                  );
-                                }}
-                                title={`Sair do espaço de ${space.ownerName}`}
-                                aria-label={`Sair do espaço de ${space.ownerName}`}
-                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-50"
-                              >
-                                {isLeaving ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <LogOut className="h-3 w-3" />
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setSpaceMenuOpen(false);
+                                    switchTeam(team.id);
+                                  }}
+                                  className="flex-1 min-w-0 px-1.5 py-1 text-left cursor-pointer"
+                                >
+                                  <p className="truncate font-display text-xs font-semibold text-[var(--text-primary)]">
+                                    {team.name}
+                                  </p>
+                                  <p className="text-[10px] text-[var(--text-secondary)]">
+                                    {TEAM_ROLE_LABELS[team.myRole]} ·{" "}
+                                    {team.myAllowedModules.length}{" "}
+                                    {team.myAllowedModules.length === 1
+                                      ? "área"
+                                      : "áreas"}
+                                  </p>
+                                </button>
+                                {isCurrent && !isNonOwner && (
+                                  <Check className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]" />
                                 )}
-                              </button>
-                            </div>
-                          );
-                        })}
+                                {isNonOwner && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSpaceMenuOpen(false);
+                                      setLeaveTeamConfirm(team);
+                                    }}
+                                    title={`Sair do quadro ${team.name}`}
+                                    aria-label={`Sair do quadro ${team.name}`}
+                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
+                                  >
+                                    <LogOut className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {archivedTeams.length > 0 && (
+                        <div className="border-t border-[var(--border-glass)] pt-1.5 space-y-1">
+                          <p className="px-2.5 text-[10px] font-display font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                            Quadros salvos
+                          </p>
+                          {archivedTeams.map((team) => {
+                            const isCurrent = activeTeam?.id === team.id;
+                            const isReactivating =
+                              reactivatingTeamId === team.id;
+                            return (
+                              <div
+                                key={team.id}
+                                className={`flex items-center gap-1 rounded-xl border px-1.5 py-1 transition-colors ${
+                                  isCurrent
+                                    ? "bg-[var(--accent-lime-soft)] border-[var(--accent-lime-border)]"
+                                    : "border-transparent hover:bg-[var(--surface-hover)]"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setSpaceMenuOpen(false);
+                                    switchTeam(team.id);
+                                  }}
+                                  className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1 text-left cursor-pointer"
+                                >
+                                  <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-display text-xs font-semibold text-[var(--text-primary)]">
+                                      {team.name}
+                                    </p>
+                                    <span className="inline-block rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-display font-bold text-amber-700 dark:text-amber-300">
+                                      Salvo
+                                    </span>
+                                  </div>
+                                </button>
+                                {team.myRole === "owner" && (
+                                  <button
+                                    type="button"
+                                    disabled={isReactivating}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleReactivateTeam(team.id);
+                                    }}
+                                    title={`Reativar quadro ${team.name}`}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-2 py-1 text-[10px] font-display font-semibold text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isReactivating ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <RotateCcw className="h-3 w-3 text-[var(--accent-lime-text)]" />
+                                    )}
+                                    <span>Reativar</span>
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="border-t border-[var(--border-glass)] pt-1.5">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleOpenCreateTeam}
+                          className="w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-display text-xs font-semibold text-[var(--accent-lime-text)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                        >
+                          <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                          <span>Novo quadro de equipe</span>
+                        </button>
                       </div>
                     </motion.div>
                   )}
@@ -498,7 +591,7 @@ export function TopNav() {
 
           {/* Right: Presence + ReadOnly + Activity + Share + Streak + Theme + Profile */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Online Presence Avatars (ONLY when onlinePeers.length > 0) */}
+            {/* Online Presence Avatars (ONLY when onlinePeers.length > 0, exact h-8 w-8 32px diameter) */}
             {!isSandbox && onlinePeers.length > 0 && (
               <div
                 className="hidden xl:flex items-center -space-x-2 pr-0.5"
@@ -515,9 +608,14 @@ export function TopNav() {
                       tabIndex={0}
                       title={tooltip}
                       aria-label={tooltip}
-                      className="group relative flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-canvas)] bg-[var(--accent-purple-soft)] font-display text-[10px] font-bold text-[var(--text-primary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-lime-fill)]"
+                      className="group relative inline-flex h-8 w-8 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-lime-fill)]"
                     >
-                      {peer.initials}
+                      <UserAvatar
+                        name={peer.name}
+                        avatarUrl={peer.avatarUrl}
+                        size="nav"
+                        className="ring-2 ring-[var(--bg-canvas)]"
+                      />
                       <span
                         aria-hidden="true"
                         className="absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center"
@@ -537,7 +635,7 @@ export function TopNav() {
                 {onlinePeers.length > 2 && (
                   <span
                     title={`Mais ${onlinePeers.length - 2} colaboradores online`}
-                    className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-canvas)] bg-[var(--surface-subtle)] font-display text-[10px] font-bold text-[var(--text-secondary)]"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--bg-canvas)] bg-[var(--surface-subtle)] font-display text-[11px] font-bold text-[var(--text-secondary)]"
                   >
                     +{onlinePeers.length - 2}
                   </span>
@@ -545,27 +643,35 @@ export function TopNav() {
               </div>
             )}
 
-            {/* Read-Only Pill (ONLY when viewing shared space in viewer role, desktop xl+) */}
-            {!isSandbox && isViewingSharedWorkspace && isReadOnly && (
+            {/* Read-Only Pill (ONLY when viewing Team in Member role or Archived, desktop xl+) */}
+            {!isSandbox && isViewingTeam && isReadOnly && (
               <span
-                title="Você está visualizando este espaço em Modo Leitura"
+                title={
+                  isTeamArchived
+                    ? "Quadro salvo em modo consulta"
+                    : "Você está visualizando este quadro como Membro (somente leitura)"
+                }
                 className="hidden xl:inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-glass)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-display font-semibold text-[var(--text-secondary)]"
               >
-                <Eye className="h-3 w-3 text-[var(--accent-lime-text)]" />
-                <span>Leitura</span>
+                {isTeamArchived ? (
+                  <Archive className="h-3 w-3 text-amber-500" />
+                ) : (
+                  <Eye className="h-3 w-3 text-[var(--accent-lime-text)]" />
+                )}
+                <span>{isTeamArchived ? "Arquivado" : "Membro"}</span>
               </span>
             )}
 
-            {/* Recent Activity Popover (ONLY when hasCollaborators) */}
-            {!isSandbox && hasCollaborators && <RecentActivityPopover />}
+            {/* Recent Activity Popover (ONLY when isCollaborativeSpace) */}
+            {!isSandbox && isCollaborativeSpace && <RecentActivityPopover />}
 
-            {/* Share Workspace Button (matches 0 dias translucent pill height & finish) */}
+            {/* Share / Team Boards Button (matches 0 dias translucent pill height & finish) */}
             {showShareButton && (
               <button
                 type="button"
                 onClick={() => setIsShareModalOpen(true)}
-                aria-label="Compartilhar espaço"
-                title="Compartilhar espaço"
+                aria-label="Quadros de equipe e compartilhamento"
+                title="Quadros de equipe e compartilhamento"
                 className={`relative ${
                   isCollabHeader ? "hidden sm:flex" : "flex"
                 } h-8 items-center justify-center gap-1.5 rounded-full bg-[var(--accent-purple-soft)] border border-[var(--accent-purple-border)] hover:border-[var(--accent-purple)] ${
@@ -576,7 +682,7 @@ export function TopNav() {
                 <span className={isCollabHeader ? "hidden" : "hidden xl:inline"}>
                   Compartilhar
                 </span>
-                {pendingInvitesForMe.length > 0 && (
+                {pendingTeamInvites.length > 0 && (
                   <span
                     aria-hidden="true"
                     className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[var(--accent-lime-fill)]"
@@ -626,7 +732,7 @@ export function TopNav() {
               </button>
             )}
 
-            {/* Profile Avatar + Strictly Absolute Popover */}
+            {/* Profile Avatar (exact h-8 w-8 32px diameter matching neighboring buttons) */}
             <div className="relative" ref={menuRef}>
               <button
                 type="button"
@@ -640,20 +746,13 @@ export function TopNav() {
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
                 aria-label="Menu do perfil"
-                className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] font-display text-xs font-bold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-lime-border)] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full transition-opacity hover:opacity-90 cursor-pointer"
               >
-                {showAvatarPhoto && authAvatarUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={authAvatarUrl}
-                    alt={userName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedAvatarUrl(authAvatarUrl)}
-                    className="h-full w-full rounded-full object-cover"
-                  />
-                ) : (
-                  initials
-                )}
+                <UserAvatar
+                  name={userName}
+                  avatarUrl={!isSandbox ? authAvatarUrl : null}
+                  size="nav"
+                />
               </button>
 
               <AnimatePresence>
@@ -762,11 +861,11 @@ export function TopNav() {
                         >
                           <span className="flex items-center gap-2.5">
                             <Users className="h-4 w-4 text-[var(--accent-lime-text)]" />
-                            <span>Compartilhar espaço</span>
+                            <span>Quadros de equipe</span>
                           </span>
-                          {pendingInvitesForMe.length > 0 && (
+                          {pendingTeamInvites.length > 0 && (
                             <span className="rounded-full bg-[var(--accent-lime-soft)] border border-[var(--accent-lime-border)] px-1.5 py-0.5 text-[10px] font-display font-bold text-[var(--accent-lime-text)]">
-                              {pendingInvitesForMe.length}
+                              {pendingTeamInvites.length}
                             </span>
                           )}
                         </button>
@@ -804,7 +903,7 @@ export function TopNav() {
                         </button>
                       )}
 
-                      {!isViewingSharedWorkspace && (
+                      {!isViewingTeam && (
                         <>
                           <button
                             type="button"
@@ -887,6 +986,51 @@ export function TopNav() {
           </div>
         </div>
       </header>
+
+      {!isSandbox && (
+        <GlassModal
+          open={Boolean(leaveTeamConfirm)}
+          onClose={() => {
+            if (!isLeavingTeam) setLeaveTeamConfirm(null);
+          }}
+          dismissible={!isLeavingTeam}
+          title="Sair do quadro de equipe"
+          maxWidthClass="max-w-md"
+        >
+          {leaveTeamConfirm && (
+            <div className="space-y-4">
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                Deseja sair do quadro{" "}
+                <strong className="text-[var(--text-primary)]">
+                  {leaveTeamConfirm.name}
+                </strong>
+                ? Você precisará de um novo convite para voltar a acessá-lo.
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isLeavingTeam}
+                  onClick={() => setLeaveTeamConfirm(null)}
+                  className="rounded-full bg-black/[0.04] hover:bg-black/[0.08] dark:bg-white/[0.05] dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.10] px-4 py-2 font-display text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isLeavingTeam}
+                  onClick={() => void handleConfirmLeaveTeam()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-red-600 hover:bg-red-500 px-4 py-2 font-display text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isLeavingTeam && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>Sair do quadro</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </GlassModal>
+      )}
 
       {!isSandbox && (
         <GlassModal
